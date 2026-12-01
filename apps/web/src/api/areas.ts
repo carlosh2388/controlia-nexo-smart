@@ -3,7 +3,8 @@ import { apiClient, API_BASE_URL } from "./client";
 import type { Device } from "./devices";
 
 /** Origen (sin /api/v1) donde vive el backend; ahi se sirven las imagenes de area subidas (/uploads/areas/...). */
-const API_ORIGIN = new URL(API_BASE_URL).origin;
+// Con base: en el Gravix de sede la API es relativa ("/api/v1") y sin base new URL() rompe toda la web.
+const API_ORIGIN = new URL(API_BASE_URL, window.location.href).origin;
 
 /**
  * Resuelve la URL real de la foto de un area: las subidas nuevas vienen como "/uploads/areas/x.jpg"

@@ -1,0 +1,9 @@
+{
+  "name": "planos-sede",
+  "private": true,
+  "type": "module",
+  "description": "Ubica los equipos de una sede en su plano 3D desde el PDF de ubicacion de sensores.",
+  "dependencies": {
+    "pdfjs-dist": "4.10.38"
+  }
+}

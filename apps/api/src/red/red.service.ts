@@ -1,6 +1,6 @@
 import { BadRequestException, BadGatewayException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
-import { GrupoDto, PlanoPuntoDto, ProbarGravixDto, SedeDto } from "./dto/red.dto";
+import { GrupoDto, PlanoPuntoDto, PlanoPuntosDto, ProbarGravixDto, SedeDto } from "./dto/red.dto";
 import { armarTelemetria, equiposDeAgentes } from "./telemetria";
 import { GravixService } from "./gravix.service";
 
@@ -34,6 +34,25 @@ export class RedService {
   async guardarPunto(sede: string, dto: PlanoPuntoDto, usuario: string) {
     const datos = { x: dto.x, y: dto.y, usuario };
     await this.prisma.planoPunto.upsert({ where: { sede_clave: { sede, clave: dto.clave } }, create: { sede, clave: dto.clave, ...datos }, update: datos });
+    return this.plano(sede);
+  }
+
+  async guardarPuntos(sede: string, dto: PlanoPuntosDto, usuario: string) {
+    const filas = Object.entries(dto.puntos ?? {});
+    if (filas.length > 5000) throw new BadRequestException("Demasiadas posiciones (maximo 5000)");
+    const ok = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 20000;
+    for (const [clave, p] of filas) {
+      if (!clave || clave.length > 160 || !Array.isArray(p) || p.length !== 2 || !ok(p[0]) || !ok(p[1])) {
+        throw new BadRequestException(`Posicion invalida para "${clave.slice(0, 60)}"`);
+      }
+    }
+    await this.prisma.$transaction(async (tx) => {
+      if (dto.reemplazar === true) await tx.planoPunto.deleteMany({ where: { sede, clave: { not: "__norte" } } });
+      for (const [clave, [x, y]] of filas) {
+        const datos = { x, y, usuario };
+        await tx.planoPunto.upsert({ where: { sede_clave: { sede, clave } }, create: { sede, clave, ...datos }, update: datos });
+      }
+    });
     return this.plano(sede);
   }
 

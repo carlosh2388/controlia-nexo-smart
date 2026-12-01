@@ -27,7 +27,23 @@ import "../components/centro/centro.css";
 import { NormasCumplimiento, Prediccion } from "../components/centro/Calidad";
 import { Analitica } from "../components/centro/Analitica";
 import { ArmonicosPanel } from "../components/gravix/Armonicos";
-import { GRUPO_INICIAL, conAgentes, useGuardarPunto, usePilotDevicesMany, usePlanoSede, useRed, webDeSede, type RedGrupo, type RedSede } from "../api/red";
+import {
+  GRUPO_INICIAL,
+  cargarPlano3d,
+  conAgentes,
+  useBorrarPlano3d,
+  useGuardarPlano3d,
+  useGuardarPunto,
+  useGuardarPuntoSede,
+  usePilotDevicesMany,
+  usePlanos3d,
+  usePlanoSede,
+  useRed,
+  useRestaurarPlano3d,
+  webDeSede,
+  type RedGrupo,
+  type RedSede,
+} from "../api/red";
 import { BotonJsonV1, EditarSede, GestionGrupos, NuevaSede } from "../components/red/RedAdmin";
 import { AlarmasCorreos as ModuloAlarmasCorreos } from "../components/red/AlarmasCorreos";
 import { PublicarGravix } from "../components/asistente/GravixGlobal";
@@ -453,10 +469,17 @@ export default function CentroMando({ access }: { access: Access }) {
   const { data: dispositivosSede, isError: errorDispositivos } = useDevices();
   const sensoresPlano = useMemo(() => toSedeDevices(dispositivosSede ?? [], GRAVIX_KEY)
     .filter((d) => ["door", "env", "wise", "air", "lora", "radio"].includes(d.kind)), [dispositivosSede]);
+  /** Sensores de la sede abierta en 3D con plano guardado: los de los agentes asignados a esa sede. */
+  const agentesSedePlano = filasRed.find((s) => s.id === sedePlano)?.agentes ?? [];
+  const sensoresOtraSede = useMemo(() => (sedePlano && sedePlano !== ESCUINTLA ? agentesSedePlano : [])
+    .flatMap((k) => toSedeDevices(dispositivosSede ?? [], k))
+    .filter((d) => ["door", "env", "wise", "air", "lora", "radio"].includes(d.kind)),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [dispositivosSede, sedePlano, agentesSedePlano.join(",")]);
   const [sensorPlanoId, setSensorPlanoId] = useState<string | null>(null);
   const [tendenciaPlanoId, setTendenciaPlanoId] = useState<string | null>(null);
-  const sensorPlano = sensoresPlano.find((sensor) => sensor.id === sensorPlanoId);
-  const tendenciaPlano = sensoresPlano.find((sensor) => sensor.id === tendenciaPlanoId);
+  const sensorPlano = sensoresPlano.find((sensor) => sensor.id === sensorPlanoId) ?? sensoresOtraSede.find((sensor) => sensor.id === sensorPlanoId);
+  const tendenciaPlano = sensoresPlano.find((sensor) => sensor.id === tendenciaPlanoId) ?? sensoresOtraSede.find((sensor) => sensor.id === tendenciaPlanoId);
   const puertasPlano = useMemo(() => doorsByCode(sensoresPlano.filter((sensor) => sensor.kind === "door")), [sensoresPlano]);
   const inventarioPlano = JSON.stringify(sensoresPlano.map((sensor) => ({
     id: sensor.id, nombre: sensor.name, area: sensor.area, modelo: sensor.model,
@@ -470,6 +493,8 @@ export default function CentroMando({ access }: { access: Access }) {
       const data = event.data;
       if (data?.tipo === "nodivo:listo-3d") {
         enviarPlanoRef.current();
+        // Si la sede elegida tiene plano guardado, se vuelve a mandar ahora que el visor esta listo.
+        setRecargaPlano((n) => n + 1);
         return;
       }
       if (data?.tipo === "nodivo:abrir-sensor-3d" && typeof data.id === "string") {
@@ -489,11 +514,26 @@ export default function CentroMando({ access }: { access: Access }) {
         return;
       }
       if (data?.tipo === "nodivo:guardar-punto" && esAdmin && typeof data.clave === "string" && Number.isFinite(data.x) && Number.isFinite(data.y)) {
-        guardarPuntoRef.current({ clave: data.clave, x: data.x, y: data.y });
+        if (typeof data.sede === "string" && data.sede && data.sede !== ESCUINTLA) {
+          guardarPuntoSedeRef.current({ sede: data.sede, clave: data.clave, x: data.x, y: data.y });
+        } else {
+          guardarPuntoRef.current({ clave: data.clave, x: data.x, y: data.y });
+        }
+        return;
+      }
+      // El visor levanto un plano nuevo y el administrador lo quiere guardar para una sede.
+      if (data?.tipo === "nodivo:guardar-plano" && esAdmin && typeof data.imagen === "string" && data.imagen.startsWith("data:image/") && data.datos) {
+        setGuardandoPlano({ nombre: String(data.nombre ?? "Plano"), datos: data.datos, imagen: data.imagen });
         return;
       }
       if (data?.tipo !== "nodivo:abrir-equipo-3d" || typeof data.inventario !== "string") return;
-      const coincidencias = (equipos.get(ESCUINTLA) ?? []).filter(
+      const sedeEquipo = typeof data.sede === "string" && data.sede ? data.sede : ESCUINTLA;
+      if (sedeEquipo !== ESCUINTLA && data.clase === "sen") {
+        const sensor = sensoresOtraRef.current.find((s) => s.name === data.nombre);
+        if (sensor) setSensorPlanoId(sensor.id);
+        return;
+      }
+      const coincidencias = (equipos.get(sedeEquipo) ?? []).filter(
         (equipo) => equipo.kind === data.clase && equipo.inventario === data.inventario,
       );
       const equipo = coincidencias.length === 1 ? coincidencias[0] : coincidencias.find(
@@ -536,6 +576,104 @@ export default function CentroMando({ access }: { access: Access }) {
         enviarPlanoRef.current();
       },
     });
+  /* ---------- Planos 3D guardados de otras sedes (Escuintla usa el integrado del visor) ---------- */
+  const planos3d = usePlanos3d(vistaRed === "sedes3d");
+  const sedesConPlano = useMemo(() => new Set((planos3d.data ?? []).map((p) => p.sede)), [planos3d.data]);
+  const planoGuardadoSel = sedePlano && sedePlano !== ESCUINTLA ? (planos3d.data ?? []).find((p) => p.sede === sedePlano) ?? null : null;
+  const nombreDeSede = (id: string) => filasRed.find((s) => s.id === id)?.nombre ?? id;
+  const [versionVista, setVersionVista] = useState<number | null>(null);
+  const [planoVersiones, setPlanoVersiones] = useState<{ version: number; nombre: string; usuario: string; actualizado: string }[]>([]);
+  const [recargaPlano, setRecargaPlano] = useState(0);
+  const [guardandoPlano, setGuardandoPlano] = useState<{ nombre: string; datos: unknown; imagen: string } | null>(null);
+  const [sedeDestino, setSedeDestino] = useState("");
+  const guardarPlano3d = useGuardarPlano3d();
+  const restaurarPlano3d = useRestaurarPlano3d();
+  const borrarPlano3d = useBorrarPlano3d();
+  useEffect(() => {
+    setVersionVista(null);
+  }, [sedePlano]);
+  const puntosOtra = usePlanoSede(planoGuardadoSel ? sedePlano : ESCUINTLA, vistaRed === "sedes3d" && !!planoGuardadoSel);
+  const guardarPuntoSede = useGuardarPuntoSede();
+  const guardarPuntoSedeRef = useRef<(p: { sede: string; clave: string; x: number; y: number }) => void>(() => {});
+  guardarPuntoSedeRef.current = (p) =>
+    guardarPuntoSede.mutate(p, {
+      onSuccess: () => setAvisoPlano(""),
+      onError: (e) => setAvisoPlano(`No se guardó el cambio: ${extractErrorMessage(e)}`),
+    });
+  const sensoresOtraRef = useRef(sensoresOtraSede);
+  sensoresOtraRef.current = sensoresOtraSede;
+  /**
+   * Equipos de la sede abierta para el visor. Clave de cada uno = su codigo de inventario (HES...) o
+   * su nombre: con esa clave se guardan sus posiciones (a mano o cargadas del PDF de la sede).
+   */
+  const equiposOtraSede = useMemo(() => {
+    if (!planoGuardadoSel) return [];
+    const usadas = new Set<string>();
+    const unica = (base: string) => {
+      let k = base;
+      for (let n = 2; usadas.has(k); n++) k = `${base}#${n}`;
+      usadas.add(k);
+      return k;
+    };
+    const energia = (equipos.get(sedePlano) ?? []).map((e) => ({
+      clave: unica(e.inventario || e.nombre), nombre: e.nombre, codigo: e.inventario ?? "", tipo: e.kind,
+      ok: e.ok, sin: false, texto: e.estadoTxt, valor: valorEnergia(e),
+    }));
+    const sensores = sensoresOtraSede.map((s) => {
+      const r = resumenSensor(s);
+      const codigo = str(s.attrs.tag_code_inventory ?? s.attrs.code_inventory ?? s.attrs.tag_code);
+      return {
+        clave: unica(codigo || s.name), nombre: s.name, codigo,
+        tipo: "sen", modelo: s.model, ok: r.nivel !== "fuera", sin: false, texto: r.estado, valor: r.valor, lineas: r.lineas, ultimo: r.ultimo, tipoTxt: r.tipo,
+      };
+    });
+    return [...energia, ...sensores];
+  }, [planoGuardadoSel, equipos, sedePlano, sensoresOtraSede]);
+  const equiposOtraTxt = JSON.stringify({ equipos: equiposOtraSede, puntos: puntosOtra.data?.sede === sedePlano ? puntosOtra.data.puntos : {} });
+  const equiposOtraTxtRef = useRef(equiposOtraTxt);
+  equiposOtraTxtRef.current = equiposOtraTxt;
+  // Abre en el visor el plano guardado de la sede elegida (o la version que se este viendo).
+  useEffect(() => {
+    if (vistaRed !== "sedes3d" || !planoGuardadoSel) return;
+    let vivo = true;
+    cargarPlano3d(sedePlano, versionVista ?? undefined)
+      .then(({ plano, imagen }) => {
+        if (!vivo) return;
+        const extra = JSON.parse(equiposOtraTxtRef.current) as { equipos: unknown[]; puntos: unknown };
+        visorPlano.current?.contentWindow?.postMessage(
+          { tipo: "nodivo:plano-sede", sede: plano.sede, nombre: nombreDeSede(plano.sede), version: plano.version, datos: plano.datos, imagen, ...extra },
+          "*",
+        );
+        setPlanoVersiones(plano.versiones);
+        setAvisoPlano("");
+      })
+      .catch((e) => vivo && setAvisoPlano(`No se pudo abrir el plano de la sede: ${extractErrorMessage(e)}`));
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vistaRed, sedePlano, planoGuardadoSel?.version, versionVista, recargaPlano]);
+  // Estado en vivo y posiciones de los equipos de esa sede.
+  useEffect(() => {
+    if (!planoGuardadoSel) return;
+    visorPlano.current?.contentWindow?.postMessage({ tipo: "nodivo:equipos-sede", sede: sedePlano, ...JSON.parse(equiposOtraTxt) }, "*");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [equiposOtraTxt]);
+  const confirmarGuardarPlano = () => {
+    if (!guardandoPlano || !sedeDestino) return;
+    guardarPlano3d.mutate(
+      { sede: sedeDestino, nombre: guardandoPlano.nombre, datos: guardandoPlano.datos, imagen: guardandoPlano.imagen },
+      {
+        onSuccess: (r) => {
+          visorPlano.current?.contentWindow?.postMessage({ tipo: "nodivo:plano-guardado", nombre: nombreDeSede(r.sede), version: r.version }, "*");
+          setGuardandoPlano(null);
+          setSedePlano(r.sede);
+          setVersionVista(null);
+          setRecargaPlano((n) => n + 1);
+        },
+      },
+    );
+  };
   const estadoPlano = JSON.stringify({
     admin: esAdmin,
     panel: leerPanel3d(),
@@ -549,11 +687,13 @@ export default function CentroMando({ access }: { access: Access }) {
     const w = visorPlano.current?.contentWindow;
     w?.postMessage({ tipo: "nodivo:sensores-3d", inventario: inventarioPlano }, "*");
     w?.postMessage({ tipo: "nodivo:estado-3d", estado: estadoPlano }, "*");
+    w?.postMessage({ tipo: "nodivo:planos-3d", sedes: [...sedesConPlano] }, "*");
     w?.postMessage({ tipo: "nodivo:ir-3d", sede: sedePlano }, "*");
   };
+  const sedesConPlanoTxt = [...sedesConPlano].join(",");
   useEffect(() => {
     enviarPlanoRef.current();
-  }, [estadoPlano, inventarioPlano, sedePlano]);
+  }, [estadoPlano, inventarioPlano, sedePlano, sedesConPlanoTxt]);
   useEffect(() => {
     if (!planoAmpliado || abierto || sensorPlanoId) return;
     const cerrarConEscape = (event: KeyboardEvent) => {
@@ -851,16 +991,71 @@ export default function CentroMando({ access }: { access: Access }) {
                           {v.sedes.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
                         </select>
                       </label>
-                        {(!sedePlano || sedePlano === ESCUINTLA || planoAmpliado) && (
+                        {planoGuardadoSel && (
+                          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
+                            <label className="flex items-center gap-2">
+                              Versión
+                              <select
+                                value={versionVista ?? planoGuardadoSel.version}
+                                onChange={(event) => {
+                                  const n = Number(event.target.value);
+                                  setVersionVista(n === planoGuardadoSel.version ? null : n);
+                                }}
+                                className="min-h-[44px] rounded-lg border border-slate-700 bg-slate-900 px-2"
+                              >
+                                {(planoVersiones.length ? planoVersiones : [{ version: planoGuardadoSel.version, usuario: planoGuardadoSel.usuario, actualizado: planoGuardadoSel.actualizado, nombre: planoGuardadoSel.nombre }]).map((pv) => (
+                                  <option key={pv.version} value={pv.version}>
+                                    v{pv.version}{pv.version === planoGuardadoSel.version ? " (vigente)" : ""} · {new Date(pv.actualizado).toLocaleDateString("es-GT")} · {pv.usuario}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            {esAdmin && versionVista !== null && (
+                              <button
+                                type="button"
+                                disabled={restaurarPlano3d.isPending}
+                                onClick={() => {
+                                  if (!window.confirm(`¿Usar la versión ${versionVista} del plano de ${nombreDeSede(sedePlano)} como vigente? La actual queda en el historial.`)) return;
+                                  restaurarPlano3d.mutate(
+                                    { sede: sedePlano, version: versionVista },
+                                    { onSuccess: () => setVersionVista(null), onError: (e) => setAvisoPlano(`No se pudo restaurar: ${extractErrorMessage(e)}`) },
+                                  );
+                                }}
+                                className="min-h-[44px] rounded-md bg-sky-600 px-3 font-bold text-white hover:bg-sky-500 disabled:opacity-50"
+                              >
+                                Usar esta versión
+                              </button>
+                            )}
+                            {esAdmin && (
+                              <button
+                                type="button"
+                                disabled={borrarPlano3d.isPending}
+                                onClick={() => {
+                                  if (!window.confirm(`¿Quitar el plano 3D de ${nombreDeSede(sedePlano)}? Se borran todas sus versiones. Las posiciones de los equipos se conservan.`)) return;
+                                  borrarPlano3d.mutate(sedePlano, { onError: (e) => setAvisoPlano(`No se pudo quitar: ${extractErrorMessage(e)}`) });
+                                }}
+                                className="min-h-[44px] rounded-md border border-slate-700 px-3 text-slate-200 hover:border-rose-500"
+                              >
+                                Quitar plano
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {(!sedePlano || sedePlano === ESCUINTLA || planoGuardadoSel || planoAmpliado) && (
                           <button type="button" onClick={() => setPlanoAmpliado((valor) => !valor)} aria-expanded={planoAmpliado} className="flex min-h-[44px] items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 text-sm font-bold text-slate-100 hover:border-sky-600">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">{planoAmpliado ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />}</svg>
                             {planoAmpliado ? "Cerrar" : "Ampliar"}
                           </button>
                         )}
                       </div>
-                      {!sedePlano || sedePlano === ESCUINTLA ? (
+                      {!sedePlano || sedePlano === ESCUINTLA || planoGuardadoSel ? (
                         <>
-                          <p className="mb-2 text-xs text-slate-400">Selecciona un equipo para abrir su ficha. Pasa el cursor sobre un equipo para ver su valor en vivo. Los WISE de cadena de frío incluyen las puertas vinculadas. Las posiciones vienen del plano de telemetría de SIASA (abril 2026).</p>
+                          <p className="mb-2 text-xs text-slate-400">
+                            {planoGuardadoSel
+                              ? `Plano de ${nombreDeSede(sedePlano)} (v${versionVista ?? planoGuardadoSel.version}). Selecciona un equipo para abrir su ficha.${esAdmin ? " Con «Ubicar equipos» colocas los que dicen «por ubicar»." : ""}`
+                              : "Selecciona un equipo para abrir su ficha. Pasa el cursor sobre un equipo para ver su valor en vivo. Los WISE de cadena de frío incluyen las puertas vinculadas. Las posiciones vienen del plano de telemetría de SIASA (abril 2026)."}
+                            {esAdmin && !planoGuardadoSel ? " Para otra sede: «Cargar plano» → «Levantar en 3D» → «Guardar en Nodivo»." : ""}
+                          </p>
                           <p role="status" className="text-sm text-amber-300">{avisoPlano}</p>
                           <iframe
                             ref={visorPlano}
@@ -872,7 +1067,40 @@ export default function CentroMando({ access }: { access: Access }) {
                           />
                         </>
                       ) : (
-                        <p className="rounded-xl border border-slate-800 p-4 text-sm text-slate-300">Esta sede todavía no tiene un plano 3D cargado.</p>
+                        <p className="rounded-xl border border-slate-800 p-4 text-sm text-slate-300">
+                          {planos3d.isLoading ? "Buscando el plano de la sede…" : "Esta sede todavía no tiene un plano 3D cargado."}
+                          {esAdmin && !planos3d.isLoading && " Para cargarlo: elige «Mapa de Guatemala» o Escuintla, usa «Cargar plano» en el visor, «Levantar en 3D» y «Guardar en Nodivo»."}
+                        </p>
+                      )}
+                      {guardandoPlano && (
+                        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-4" role="dialog" aria-modal="true" aria-labelledby="tGuardarPlano">
+                          <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
+                            <h2 id="tGuardarPlano" className="text-lg font-bold text-slate-100">Guardar plano 3D</h2>
+                            <p className="mt-1 text-sm text-slate-400">El plano levantado queda guardado en el servidor para la sede que elijas. Si la sede ya tenía plano, este pasa a ser la versión nueva y el anterior queda en el historial.</p>
+                            <img src={guardandoPlano.imagen} alt="Vista previa del plano" className="mt-3 max-h-48 w-full rounded-lg border border-slate-800 object-contain bg-slate-950" />
+                            <label className="mt-3 flex flex-col gap-1 text-sm text-slate-200">
+                              Sede
+                              <select value={sedeDestino} onChange={(event) => setSedeDestino(event.target.value)} className="min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3">
+                                <option value="">Elige la sede…</option>
+                                {v.sedes.filter((s) => s.id !== ESCUINTLA).map((s) => {
+                                  const ya = (planos3d.data ?? []).find((p) => p.sede === s.id);
+                                  return <option key={s.id} value={s.id}>{s.nombre}{ya ? ` (ya tiene plano v${ya.version})` : ""}</option>;
+                                })}
+                              </select>
+                            </label>
+                            <label className="mt-3 flex flex-col gap-1 text-sm text-slate-200">
+                              Nombre del plano
+                              <input value={guardandoPlano.nombre} onChange={(event) => setGuardandoPlano({ ...guardandoPlano, nombre: event.target.value })} maxLength={80} className="min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3" />
+                            </label>
+                            {guardarPlano3d.isError && <p className="mt-2 text-sm text-rose-300">{extractErrorMessage(guardarPlano3d.error, "No se pudo guardar el plano")}</p>}
+                            <div className="mt-4 flex justify-end gap-2">
+                              <button type="button" onClick={() => setGuardandoPlano(null)} className="min-h-[44px] rounded-lg border border-slate-700 px-4 text-sm text-slate-200 hover:bg-slate-800">Cancelar</button>
+                              <button type="button" disabled={!sedeDestino || guardarPlano3d.isPending} onClick={confirmarGuardarPlano} className="min-h-[44px] rounded-lg bg-sky-600 px-4 text-sm font-bold text-white hover:bg-sky-500 disabled:opacity-50">
+                                {guardarPlano3d.isPending ? "Guardando…" : "Guardar"}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
                       )}
                     </section>
                   )}

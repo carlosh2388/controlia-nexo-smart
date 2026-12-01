@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { Planos3dService } from "./planos3d.service";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { AuthModule } from "../auth/auth.module";
 import { RedController } from "./red.controller";
@@ -10,7 +11,7 @@ import { GravixProxyInterceptor } from "./gravix-proxy.interceptor";
 @Module({
   imports: [AuthModule],
   controllers: [RedController],
-  providers: [RedService, GravixService, { provide: APP_INTERCEPTOR, useClass: GravixProxyInterceptor }],
+  providers: [RedService, GravixService, Planos3dService, { provide: APP_INTERCEPTOR, useClass: GravixProxyInterceptor }],
   exports: [GravixService],
 })
 export class RedModule {}

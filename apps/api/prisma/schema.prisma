@@ -558,3 +558,21 @@ model PlanoPunto {
   @@id([sede, clave])
   @@map("plano_puntos")
 }
+
+/// Plano 3D de una sede (Sedes en 3D): imagen de la planta y paredes detectadas. Cada guardado es
+/// una version nueva; la vigente es la de numero mayor. Escuintla usa su plano integrado.
+model PlanoSede {
+  id         String   @id @default(uuid())
+  sede       String
+  version    Int
+  nombre     String
+  /// { plan: { w, h, modo, caja, muros, muebles }, mpp } en pixeles de la imagen guardada.
+  datos      Json
+  imagen     Bytes
+  tipoImagen String
+  usuario    String
+  createdAt  DateTime @default(now())
+
+  @@unique([sede, version])
+  @@map("planos_sede")
+}

@@ -1,12 +1,14 @@
-import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Put, UseGuards, Version } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Header, Param, ParseIntPipe, Patch, Post, Put, Query, Req, Res, UseGuards, Version } from "@nestjs/common";
 import { Role } from "@prisma/client";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { Planos3dService } from "./planos3d.service";
 import { AuthGuard } from "../auth/guards/auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import type { AuthenticatedUser } from "../auth/auth.types";
 import { RedService } from "./red.service";
-import { AlarmasDto, GrupoDto, PlanoPuntoDto, ProbarGravixDto, SedeDto } from "./dto/red.dto";
+import { AlarmasDto, GrupoDto, PlanoPuntoDto, PlanoPuntosDto, ProbarGravixDto, SedeDto } from "./dto/red.dto";
 
 const HUMANS = [Role.admin, Role.operator, Role.viewer];
 
@@ -14,7 +16,10 @@ const HUMANS = [Role.admin, Role.operator, Role.viewer];
 @Controller("red")
 @UseGuards(AuthGuard, RolesGuard)
 export class RedController {
-  constructor(private readonly red: RedService) {}
+  constructor(
+    private readonly red: RedService,
+    private readonly planos: Planos3dService,
+  ) {}
 
   @Version("1")
   @Roles(...HUMANS)
@@ -110,6 +115,83 @@ export class RedController {
   @Put("sedes/:id/plano")
   guardarPunto(@Param("id") id: string, @Body() dto: PlanoPuntoDto, @CurrentUser() user: AuthenticatedUser) {
     return this.red.guardarPunto(id, dto, user.username);
+  }
+
+  /** Varias posiciones de una vez (ej. leidas del PDF de ubicacion de sensores de la sede). */
+  @Version("1")
+  @Roles(Role.admin)
+  @Put("sedes/:id/plano/puntos")
+  guardarPuntos(@Param("id") id: string, @Body() dto: PlanoPuntosDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.red.guardarPuntos(id, dto, user.username);
+  }
+
+  /* ---------- Planos 3D por sede (imagen + paredes, con versiones) ---------- */
+
+  @Version("1")
+  @Roles(...HUMANS)
+  @Get("planos-3d")
+  planos3d() {
+    return this.planos.listar();
+  }
+
+  @Version("1")
+  @Roles(...HUMANS)
+  @Get("sedes/:id/plano-3d")
+  plano3d(@Param("id") id: string, @Query("version") version?: string) {
+    return this.planos.ver(id, version ? Number(version) || undefined : undefined);
+  }
+
+  @Version("1")
+  @Roles(...HUMANS)
+  @Get("sedes/:id/plano-3d/imagen")
+  async plano3dImagen(@Param("id") id: string, @Res() res: FastifyReply, @Query("version") version?: string) {
+    const img = await this.planos.imagen(id, version ? Number(version) || undefined : undefined);
+    return res.header("Content-Type", img.tipo).header("Cache-Control", "private, max-age=300").send(img.datos);
+  }
+
+  /** multipart: "imagen" (WEBP/PNG/JPG, max 8 MB), "datos" (JSON con paredes y escala), "nombre". */
+  @Version("1")
+  @Roles(Role.admin)
+  @Post("sedes/:id/plano-3d")
+  async guardarPlano3d(@Param("id") id: string, @Req() req: FastifyRequest, @CurrentUser() user: AuthenticatedUser) {
+    let imagen: Buffer | null = null;
+    let tipo = "";
+    let datos: unknown = null;
+    let nombre = "";
+    for await (const parte of req.parts()) {
+      if (parte.type === "file") {
+        if (parte.fieldname !== "imagen") {
+          await parte.toBuffer();
+          continue;
+        }
+        imagen = await parte.toBuffer();
+        tipo = parte.mimetype;
+      } else if (parte.fieldname === "datos") {
+        try {
+          datos = JSON.parse(String(parte.value));
+        } catch {
+          throw new BadRequestException("Los datos del plano no son JSON valido");
+        }
+      } else if (parte.fieldname === "nombre") {
+        nombre = String(parte.value ?? "");
+      }
+    }
+    if (!imagen) throw new BadRequestException('Falta la imagen del plano (campo "imagen")');
+    return this.planos.guardar(id, nombre, datos, imagen, tipo, user.username);
+  }
+
+  @Version("1")
+  @Roles(Role.admin)
+  @Post("sedes/:id/plano-3d/:version/restaurar")
+  restaurarPlano3d(@Param("id") id: string, @Param("version", ParseIntPipe) version: number, @CurrentUser() user: AuthenticatedUser) {
+    return this.planos.restaurar(id, version, user.username);
+  }
+
+  @Version("1")
+  @Roles(Role.admin)
+  @Delete("sedes/:id/plano-3d")
+  borrarPlano3d(@Param("id") id: string) {
+    return this.planos.borrar(id);
   }
 
   /** Respuesta de la sede en el formato v1 de Telemetria 1 (devices con su ficha y metricas). */

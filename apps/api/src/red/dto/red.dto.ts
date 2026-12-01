@@ -79,6 +79,16 @@ export class ProbarGravixDto {
   sedeId?: string;
 }
 
+/** PUT /red/sedes/:id/plano/puntos: { puntos: { clave: [x, y] } } en pixeles del plano de la sede. */
+export class PlanoPuntosDto {
+  @IsObject()
+  puntos!: Record<string, [number, number]>;
+
+  /** true = borra antes las posiciones guardadas de la sede (salvo el norte). */
+  @IsOptional()
+  reemplazar?: boolean;
+}
+
 /** PUT /red/sedes/:id/plano */
 export class PlanoPuntoDto {
   @IsString()

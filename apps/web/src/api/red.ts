@@ -201,6 +201,98 @@ export function useGuardarPunto(id: string) {
   });
 }
 
+/** Igual que useGuardarPunto, para cualquier sede (planos guardados de otras sedes). */
+export function useGuardarPuntoSede() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ sede, ...p }: { sede: string; clave: string; x: number; y: number }) =>
+      (await apiClient.put<PlanoSede>(`/red/sedes/${encodeURIComponent(sede)}/plano`, p)).data,
+    onSuccess: (data) => qc.setQueryData(["red", "plano", data.sede], data),
+  });
+}
+
+/* ---------- Planos 3D guardados por sede ---------- */
+
+export interface Plano3dResumen {
+  sede: string;
+  version: number;
+  nombre: string;
+  usuario: string;
+  actualizado: string;
+  versiones: number;
+}
+
+export interface Plano3d {
+  sede: string;
+  version: number;
+  nombre: string;
+  usuario: string;
+  actualizado: string;
+  datos: { plan: unknown; mpp: number; modulos?: unknown };
+  versiones: { version: number; nombre: string; usuario: string; actualizado: string }[];
+}
+
+export function usePlanos3d(activo: boolean) {
+  return useQuery({
+    queryKey: ["red", "planos3d"],
+    queryFn: async () => (await apiClient.get<Plano3dResumen[]>("/red/planos-3d")).data,
+    enabled: activo,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+const aDataUrl = (b: Blob) =>
+  new Promise<string>((ok, mal) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => mal(r.error);
+    r.readAsDataURL(b);
+  });
+
+/** Plano y su imagen (como data URL, para pasarlo al visor 3D que corre aislado). */
+export async function cargarPlano3d(sede: string, version?: number) {
+  const q = version ? `?version=${version}` : "";
+  const s = encodeURIComponent(sede);
+  const [plano, imagen] = await Promise.all([
+    apiClient.get<Plano3d>(`/red/sedes/${s}/plano-3d${q}`).then((r) => r.data),
+    apiClient.get<Blob>(`/red/sedes/${s}/plano-3d/imagen${q}`, { responseType: "blob" }).then((r) => aDataUrl(r.data)),
+  ]);
+  return { plano, imagen };
+}
+
+export function useGuardarPlano3d() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ sede, nombre, datos, imagen }: { sede: string; nombre: string; datos: unknown; imagen: string }) => {
+      const blob = await (await fetch(imagen)).blob();
+      const fd = new FormData();
+      fd.append("nombre", nombre);
+      fd.append("datos", JSON.stringify(datos));
+      fd.append("imagen", blob, "plano.webp");
+      return (await apiClient.post<{ sede: string; version: number; nombre: string }>(`/red/sedes/${encodeURIComponent(sede)}/plano-3d`, fd)).data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["red", "planos3d"] }),
+  });
+}
+
+export function useRestaurarPlano3d() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ sede, version }: { sede: string; version: number }) =>
+      (await apiClient.post<{ sede: string; version: number; nombre: string }>(`/red/sedes/${encodeURIComponent(sede)}/plano-3d/${version}/restaurar`)).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["red", "planos3d"] }),
+  });
+}
+
+export function useBorrarPlano3d() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (sede: string) => (await apiClient.delete(`/red/sedes/${encodeURIComponent(sede)}/plano-3d`)).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["red", "planos3d"] }),
+  });
+}
+
 function useInvalidar() {
   const qc = useQueryClient();
   return () => qc.invalidateQueries({ queryKey: ["red"] });
