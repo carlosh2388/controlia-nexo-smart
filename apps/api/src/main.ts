@@ -14,18 +14,48 @@ import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { startExternalGateway } from "./external-gateway";
 import { getAreaUploadsDir, AREA_UPLOADS_URL_PREFIX } from "./areas/area-uploads.util";
 
+/**
+ * En produccion avisa (en el log, nivel error) si las claves de sesion son las de ejemplo o muy cortas.
+ * No detiene la API para no dejar sin servicio a una sede por un .env incompleto.
+ */
+function avisarSecretosDebiles(config: ConfigService) {
+  if (config.get<string>("NODE_ENV") !== "production") return;
+  for (const nombre of ["JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET"]) {
+    const valor = config.get<string>(nombre) ?? "";
+    if (valor.length < 32 || /^(change|cambia)/i.test(valor)) {
+      Logger.error(`${nombre} es debil o de ejemplo: ponga 32+ caracteres aleatorios en el .env (ver docs/seguridad.md)`, "Seguridad");
+    }
+  }
+}
+
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter(),
+    // La web (nginx, puerto 5443) reenvia /api a la API: sin esto todas las peticiones llegarian con la
+    // IP del contenedor web y el limite de intentos de inicio de sesion bloquearia a todos a la vez.
+    // Solo se confia en X-Forwarded-For si viene de la propia maquina o de la red interna de Docker, asi
+    // un cliente que llama directo al puerto 3010 no puede inventarse otra IP.
+    new FastifyAdapter({ trustProxy: ["127.0.0.1", "::1", "172.16.0.0/12"] }),
     { bufferLogs: true },
   );
 
   app.useLogger(app.get(PinoLogger));
 
   const config = app.get(ConfigService);
+  avisarSecretosDebiles(config);
 
   app.useWebSocketAdapter(new WsAdapter(app));
+
+  // Cabeceras de seguridad basicas en todas las respuestas (sin dependencias extra).
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addHook("onSend", async (_req: unknown, reply: { header: (k: string, v: string) => void }) => {
+      reply.header("X-Content-Type-Options", "nosniff");
+      reply.header("X-Frame-Options", "DENY");
+      reply.header("Referrer-Policy", "no-referrer");
+      reply.header("X-Permitted-Cross-Domain-Policies", "none");
+    });
 
   await app.register(fastifyCors as any, {
     origin: config.get<string>("CORS_ORIGIN", "http://localhost:5173"),

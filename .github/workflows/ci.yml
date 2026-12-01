@@ -1,0 +1,50 @@
+# Revision automatica en cada push y pull request: compila y prueba la API, la web y el Agente Go.
+# Si algo falla, GitHub marca el commit en rojo y avisa antes de publicarlo en un servidor.
+name: CI
+
+on:
+  push:
+    branches: [main, dev-iot]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  api-web:
+    name: API y web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Generar cliente Prisma
+        run: npm run prisma:generate --workspace apps/api
+      - name: API - tipos
+        run: npm run typecheck --workspace apps/api
+      - name: API - pruebas
+        run: npm test --workspace apps/api
+      - name: API - compilacion
+        run: npm run build --workspace apps/api
+      - name: Web - tipos y compilacion
+        run: npm run build --workspace apps/web
+
+  agente-go:
+    name: Agente Go
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/Agente_Go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/Agente_Go/go.mod
+      - name: go vet
+        run: go vet ./...
+      - name: Pruebas
+        run: go test ./...

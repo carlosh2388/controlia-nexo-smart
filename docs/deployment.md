@@ -29,15 +29,18 @@ El servidor no es un repositorio git: se despliega copiando los archivos (tar) a
 
 ## Variables
 
+> Las claves reales (JWT, base de datos, Redis, Gravix) van solo en el `.env` del servidor. Lista, como generarlas y como cambiarlas: [seguridad.md](./seguridad.md). Los valores de abajo son de ejemplo para desarrollo.
+
 API:
 
 ```env
-DATABASE_URL=postgresql://siasa:siasa@postgres:5432/siasa_iot?schema=public
-REDIS_URL=redis://redis:6379
+POSTGRES_PASSWORD=<openssl rand -hex 24>
+REDIS_PASSWORD=<openssl rand -hex 24>
+GRAVIX_KEYS_SECRET=<llave de las sedes Gravix>
 MQTT_URL=mqtt://mosquitto:1883
-JWT_ACCESS_SECRET=change-me-access
+JWT_ACCESS_SECRET=<openssl rand -hex 32>
 JWT_ACCESS_EXPIRES_IN=15m
-JWT_REFRESH_SECRET=change-me-refresh
+JWT_REFRESH_SECRET=<openssl rand -hex 32>
 JWT_REFRESH_EXPIRES_IN=7d
 API_PORT=3000
 CORS_ORIGIN=http://192.168.70.4:5173

@@ -1,3 +1,9 @@
+# Logs de cada contenedor con tope (sin esto el log crece hasta llenar el disco).
+x-logs: &logs
+  logging:
+    driver: json-file
+    options: { max-size: "50m", max-file: "5" }
+
 services:
   postgres:
     # PostgreSQL 16 + TimescaleDB (ver docker/postgres/Dockerfile). Usa el mismo volumen que la
@@ -6,26 +12,48 @@ services:
     image: siasa-postgres-timescale:16.15-2.31.0
     command: ["postgres", "-c", "shared_preload_libraries=timescaledb"]
     restart: unless-stopped
+    <<: *logs
     environment:
       POSTGRES_USER: siasa
-      POSTGRES_PASSWORD: siasa
+      # Clave en el .env del servidor (POSTGRES_PASSWORD). "siasa" solo sirve para desarrollo local.
+      # Ojo: en una base ya creada esto no cambia la clave; se cambia con ALTER USER (ver docs/seguridad.md).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-siasa}
       POSTGRES_DB: siasa_iot
     ports:
-      - "5432:5432"
+      # Solo desde el propio equipo (127.0.0.1): la base no queda abierta a la red.
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U siasa -d siasa_iot"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
 
   redis:
     image: redis:7
     restart: unless-stopped
+    <<: *logs
+    # Con REDIS_PASSWORD en el .env Redis pide clave; vacio = sin clave (solo desarrollo local).
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
 
   mosquitto:
     image: eclipse-mosquitto:2
     restart: unless-stopped
+    <<: *logs
     ports:
-      - "1883:1883"
+      # Broker interno (API y agente en la red de Docker). No se publica a la red: los equipos del
+      # edificio usan el Mosquitto de Home Assistant y el de ChirpStack, no este.
+      - "127.0.0.1:1883:1883"
     volumes:
       - ./mosquitto/config:/mosquitto/config
 
@@ -34,20 +62,25 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
+    <<: *logs
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgresql://siasa:siasa@postgres:5432/siasa_iot?schema=public
-      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://siasa:${POSTGRES_PASSWORD:-siasa}@postgres:5432/siasa_iot?schema=public
+      REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379
       MQTT_URL: mqtt://mosquitto:1883
       MQTT_USERNAME: ""
       MQTT_PASSWORD: ""
       LORAWAN_MQTT_URL: ${LORAWAN_MQTT_URL:-}
       LORAWAN_MQTT_USERNAME: ${LORAWAN_MQTT_USERNAME:-}
       LORAWAN_MQTT_PASSWORD: ${LORAWAN_MQTT_PASSWORD:-}
+      # En produccion van en el .env (32+ caracteres aleatorios); la API avisa al arrancar si son debiles.
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-me-access}
       JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-me-refresh}
       JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      # Llave con la que se cifran las claves de consulta de las sedes Gravix (red_sedes). Separada de
+      # JWT_ACCESS_SECRET para poder cambiar las claves de sesion sin perder el acceso a las sedes.
+      GRAVIX_KEYS_SECRET: ${GRAVIX_KEYS_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-warn}
       API_PORT: 3000
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
@@ -77,10 +110,20 @@ services:
     volumes:
       - area_uploads:/app/uploads
       - ./config/centro:/app/config/centro:ro
+    healthcheck:
+      # Cualquier respuesta HTTP (aunque sea 401) significa que la API esta viva.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/auth/me').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
     depends_on:
-      - postgres
-      - redis
-      - mosquitto
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
 
   # Agente Go de TEC 3 (opcional: COMPOSE_PROFILES=agente-tec3). Lee y controla los equipos que en
   # Equipos > "Equipos que maneja" se le pasan (Home Assistant, MQTT, LoRaWAN, aires BACnet), en lugar
@@ -90,6 +133,7 @@ services:
     build: ./apps/Agente_Go
     image: nodivo-agente:${AGENTE_VERSION:-0.6.0}
     restart: unless-stopped
+    <<: *logs
     environment:
       AGENT_BUILDING_KEY: ${AGENTE_TEC3_KEY:-tec3}
       AGENT_API_KEY: ${AGENTE_TEC3_API_KEY:-}
@@ -110,9 +154,6 @@ services:
       - agente_tec3_data:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    logging:
-      driver: json-file
-      options: { max-size: "50m", max-file: "10" }
     depends_on:
       - api
       - mosquitto
@@ -125,6 +166,7 @@ services:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:3010/api/v1}
         VITE_WS_URL: ${VITE_WS_URL:-ws://localhost:3010/ws}
     restart: unless-stopped
+    <<: *logs
     environment:
       # HTTPS en el puerto 5443 si hay certificado en config/web-tls (web.crt + web.key, fuera de git).
       # Hace falta para el microfono del asistente Gravix (el navegador lo bloquea en HTTP).
@@ -137,6 +179,12 @@ services:
       - "${WEB_HTTPS_PORT:-5443}:443"
     volumes:
       - ./config/web-tls:/etc/nginx/certs:ro
+    healthcheck:
+      # nginx responde (200, o 301 hacia https): cualquier codigo HTTP cuenta como vivo.
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/ | grep -qE '^[23]'"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
     depends_on:
       - api
 

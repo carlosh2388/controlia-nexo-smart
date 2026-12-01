@@ -53,6 +53,10 @@ Todas las rutas llevan el prefijo **`/api/v1`** (versionado por URI).
 - `viewer`: solo lectura.
 - `agent`: solo lo que usa un Agente Go.
 
+**Inicio de sesión:** 5 intentos fallidos por usuario o por IP bloquean `POST /auth/login` durante 15 min
+(respuesta `429`). Detrás del nginx de la web la IP real sale de `X-Forwarded-For`, que solo se acepta si
+viene de la red interna de Docker. Detalle en [seguridad.md](./seguridad.md).
+
 **Acciones por perfil** (`ActionGuard`, configurables en *Usuarios y permisos*):
 - `excel`: descargar Excel;
 - `agentes`: cambiar umbrales y probar conexión;
@@ -190,6 +194,15 @@ y `POST alarmas/prueba`) solo las acepta un **admin local** o la **clave del cen
 | PUT | `/red/sedes/:id/alarmas` | admin | Cambia la fuente (`api-siasa` o `gravix`) o la configuración del motor de la sede |
 | POST | `/red/sedes/:id/alarmas/prueba` | admin | Correo de prueba en la sede |
 | GET | `/red/sedes/:id/alarmas/correos/:correoId` | admin | HTML de un correo de la sede (`vista-previa` = simulado) |
+| GET | `/red/sedes/:id/plano` | humano | Posiciones de los equipos en el plano 3D de la sede |
+| PUT | `/red/sedes/:id/plano` | admin | Mueve un equipo en el plano |
+| PUT | `/red/sedes/:id/plano/puntos` | admin | Guarda todas las posiciones de una vez (`reemplazar` conserva el norte) |
+| GET | `/red/planos-3d` | humano | Sedes que tienen plano 3D guardado |
+| GET | `/red/sedes/:id/plano-3d` | humano | Plano 3D de la sede (datos + versiones; `?version=` para una anterior) |
+| GET | `/red/sedes/:id/plano-3d/imagen` | humano | Imagen del piso del plano |
+| POST | `/red/sedes/:id/plano-3d` | admin | Guarda una versión nueva (multipart: `imagen`, `datos`, `nombre`). Escuintla usa su plano integrado |
+| POST | `/red/sedes/:id/plano-3d/:version/restaurar` | admin | Vuelve a una versión anterior |
+| DELETE | `/red/sedes/:id/plano-3d` | admin | Quita el plano guardado de la sede |
 
 ### 3.12 Asistente Gravix: `/asistente` (solo central)
 | Método | Ruta | Permiso | Qué hace |
@@ -205,6 +218,9 @@ y `POST alarmas/prueba`) solo las acepta un **admin local** o la **clave del cen
 | GET | `/areas/all` · `/areas` · `/areas/:id` | autenticado | Áreas y su detalle |
 | POST | `/areas` | admin | Crea un área |
 | POST | `/areas/upload-image` | admin | Sube la foto de un área (multipart, campo `file`) |
+
+El contorno de cada área en el render (`areas.points`, pixeles de `isometrico-general-1.jpg`, 1400x788) todavía
+no tiene endpoint de edición: se guarda por SQL (ver la sección "Contornos de áreas" en [frontend.md](./frontend.md)).
 
 ### 3.14 Automatizaciones: `/automations` (solo central, TEC 3)
 | Método | Ruta | Permiso | Qué hace |

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, UseGuards } from "@nestjs/common";
 import { Version } from "@nestjs/common";
 import { AuthService } from "./auth.service";
 import { LoginDto } from "./dto/login.dto";
@@ -14,8 +14,8 @@ export class AuthController {
   @Version("1")
   @Post("login")
   @HttpCode(HttpStatus.OK)
-  login(@Body() dto: LoginDto) {
-    return this.authService.login(dto.username, dto.password);
+  login(@Body() dto: LoginDto, @Req() req: { ip?: string }) {
+    return this.authService.login(dto.username, dto.password, req.ip ?? "desconocida");
   }
 
   @Version("1")

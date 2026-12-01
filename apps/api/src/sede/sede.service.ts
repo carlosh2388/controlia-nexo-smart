@@ -68,8 +68,9 @@ export class SedeService implements OnModuleInit, OnModuleDestroy {
         WHERE hypertable_name = 'readings' AND proc_name = 'policy_retention'`;
       const actual = filas[0]?.drop_after ?? null;
       if (actual !== `${dias} days`) {
-        if (actual) await this.prisma.$executeRawUnsafe(`SELECT remove_retention_policy('readings')`);
-        await this.prisma.$executeRawUnsafe(`SELECT add_retention_policy('readings', INTERVAL '${dias} days')`);
+        // Consultas parametrizadas: los dias van como parametro, nunca pegados al texto del SQL.
+        if (actual) await this.prisma.$executeRaw`SELECT remove_retention_policy('readings')`;
+        await this.prisma.$executeRaw`SELECT add_retention_policy('readings', make_interval(days => ${dias}::int))`;
         this.log.log(`Retencion de readings (TimescaleDB): ${dias} dias`);
       }
     } catch (e) {
@@ -85,7 +86,7 @@ export class SedeService implements OnModuleInit, OnModuleDestroy {
 
   private async limpiarHistorialEquipos() {
     try {
-      const n = await this.prisma.$executeRawUnsafe(`DELETE FROM device_readings WHERE "recordedAt" < now() - INTERVAL '${this.retencionDias} days'`);
+      const n = await this.prisma.$executeRaw`DELETE FROM device_readings WHERE "recordedAt" < now() - make_interval(days => ${this.retencionDias}::int)`;
       if (n) this.log.log(`device_readings: ${n} filas de mas de ${this.retencionDias} dias borradas`);
     } catch (e) {
       this.log.warn(`No se pudo limpiar device_readings: ${(e as Error).message}`);

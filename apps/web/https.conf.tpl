@@ -4,6 +4,7 @@
 server {
   listen 443 ssl;
   server_name _;
+  server_tokens off;
 
   ssl_certificate /etc/nginx/certs/web.crt;
   ssl_certificate_key /etc/nginx/certs/web.key;
@@ -42,11 +43,19 @@ server {
 
   location /assets/ {
     add_header Cache-Control "public, max-age=31536000, immutable";
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), geolocation=(), microphone=(self)" always;
     try_files $uri =404;
   }
 
   location / {
     add_header Cache-Control "no-cache";
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), geolocation=(), microphone=(self)" always;
     try_files $uri $uri/ /index.html;
   }
 }

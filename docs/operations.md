@@ -53,13 +53,16 @@ curl -s -H "Content-Type: application/json" \
 
 ## Backup de Datos
 
+Respaldo diario automatico a las 02:30 (`~/bin/respaldo-siasa.sh`, 14 dias en `~/backups`). Manual, restauracion y claves: ver [seguridad.md](./seguridad.md).
+
 ```bash
-docker exec siasa-iot-platform_postgres_1 pg_dump -U siasa -d siasa_iot > backup.sql
+docker exec siasa-iot-platform-postgres-1 sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > respaldo.dump
 ```
 
 ## Restore de Datos
 
 ```bash
-cat backup.sql | docker exec -i siasa-iot-platform_postgres_1 psql -U siasa -d siasa_iot
+docker compose stop api agente-tec3
+docker exec -i siasa-iot-platform-postgres-1 sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --disable-triggers' < respaldo.dump
+docker compose up -d
 ```
-

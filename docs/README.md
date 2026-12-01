@@ -1,6 +1,6 @@
-# ControlIA Nexo Smart
+# Nodivo-SIASA
 
-ControlIA Nexo Smart es una plataforma IoT para controlar, visualizar y automatizar dispositivos de un edificio. El proyecto esta organizado como monorepo Node.js con una API NestJS, una aplicacion web React/Vite y servicios Docker para Postgres, Redis y Mosquitto.
+Nodivo-SIASA (antes ControlIA Nexo Smart) es una plataforma IoT para controlar, visualizar y automatizar dispositivos de un edificio. El proyecto esta organizado como monorepo Node.js con una API NestJS, una aplicacion web React/Vite y servicios Docker para Postgres, Redis y Mosquitto.
 
 ## Contenido
 
@@ -8,6 +8,7 @@ ControlIA Nexo Smart es una plataforma IoT para controlar, visualizar y automati
 - [Arquitectura de la API y adaptadores de TEC 3](./architecture.md)
 - [Centro de mando, permisos y red por fases](./centro-de-mando.md)
 - [Agentes Go: manual](./agentes-go-manual.md)
+- **[Seguridad, claves y respaldos](./seguridad.md)**
 - [Despliegue](./deployment.md)
 - [API](./api.md)
 - [Base de Datos](./database.md)
@@ -38,9 +39,9 @@ ControlIA Nexo Smart es una plataforma IoT para controlar, visualizar y automati
 - Web: `http://localhost:5173`
 - API interna: `http://localhost:3010/api/v1`
 - WebSocket: `ws://localhost:3010/ws`
-- Postgres: `localhost:5432`
-- Redis: `localhost:6379`
-- MQTT: `localhost:1883`
+- Postgres: `localhost:5432` (solo desde el propio equipo)
+- Redis: `localhost:6379` (solo desde el propio equipo)
+- MQTT: `localhost:1883` (solo desde el propio equipo)
 
 En el servidor SIASA usado durante el despliegue:
 

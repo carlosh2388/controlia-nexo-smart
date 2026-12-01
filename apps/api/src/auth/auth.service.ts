@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcrypt";
@@ -7,6 +7,7 @@ import ms from "../common/ms";
 import { PrismaService } from "../prisma/prisma.service";
 import { EventLogService } from "../events/event-log.service";
 import type { AccessTokenPayload, AuthenticatedUser } from "./auth.types";
+import { LoginLimiter } from "./login-limiter";
 
 export interface TokenPair {
   accessToken: string;
@@ -17,8 +18,13 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+/** Hash bcrypt (costo 12) de un texto al azar: solo para igualar tiempos cuando el usuario no existe. */
+const HASH_RELLENO = bcrypt.hashSync(randomUUID(), 12);
+
 @Injectable()
 export class AuthService {
+  private readonly limiter = new LoginLimiter();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
@@ -29,6 +35,9 @@ export class AuthService {
   async validateCredentials(username: string, password: string): Promise<AuthenticatedUser> {
     const user = await this.prisma.user.findUnique({ where: { username } });
     if (!user) {
+      // Se compara igual contra un hash fijo para que la respuesta tarde lo mismo exista o no el
+      // usuario (si no, el tiempo de respuesta delata que nombres de usuario existen).
+      await bcrypt.compare(password, HASH_RELLENO);
       throw new UnauthorizedException("Credenciales invalidas");
     }
 
@@ -72,8 +81,28 @@ export class AuthService {
     return { accessToken, refreshToken };
   }
 
-  async login(username: string, password: string): Promise<TokenPair> {
-    const user = await this.validateCredentials(username, password);
+  async login(username: string, password: string, ip = "desconocida"): Promise<TokenPair> {
+    const espera = this.limiter.esperaSegundos(username, ip);
+    if (espera > 0) {
+      throw new HttpException(
+        `Demasiados intentos fallidos. Intente de nuevo en ${Math.ceil(espera / 60)} minuto(s).`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    let user: AuthenticatedUser;
+    try {
+      user = await this.validateCredentials(username, password);
+    } catch (e) {
+      this.limiter.fallo(username, ip);
+      if (this.limiter.esperaSegundos(username, ip) > 0) {
+        await this.eventLog.log({
+          type: "auth.bloqueo",
+          message: `Inicio de sesion bloqueado 15 min para "${username.slice(0, 60)}" desde ${ip} por intentos fallidos`,
+        });
+      }
+      throw e;
+    }
+    this.limiter.exito(username, ip);
     const tokens = await this.issueTokenPair(user);
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     await this.eventLog.log({
