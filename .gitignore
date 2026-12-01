@@ -15,3 +15,5 @@ config/web-tls/
 deploy/gravix-sede/agentes/*.yaml
 # Configuraciones de Telegraf encendidas en cada servidor (en git solo van los .ejemplo)
 deploy/gravix-sede/telegraf.d/*.conf
+# Agente TEC 3: config extra con llaves de sensores LoRa (solo en el servidor)
+config/agente-tec3/

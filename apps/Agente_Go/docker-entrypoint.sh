@@ -56,6 +56,12 @@ if [ "${AGENT_GESTION:-false}" = "true" ]; then
     fi
   } >> /data/config.yaml
 fi
+# Secciones extra (ej. loraGateway con las llaves de los sensores) desde un archivo montado: se agregan
+# tal cual al final. No debe repetir secciones que ya estan arriba (api, gestion, events...).
+if [ -n "${AGENT_EXTRA_CONFIG:-}" ] && [ -f "$AGENT_EXTRA_CONFIG" ]; then
+  { echo; cat "$AGENT_EXTRA_CONFIG"; echo; } >> /data/config.yaml
+  echo "config extra agregado: $AGENT_EXTRA_CONFIG"
+fi
 chmod 600 /data/config.yaml
 
 exec /usr/local/bin/agente-go -config /data/config.yaml

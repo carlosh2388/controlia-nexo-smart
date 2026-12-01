@@ -149,14 +149,38 @@ services:
       AGENT_GESTION_BACNET_URL: ${BACNET_BRIDGE_URL:-http://host.docker.internal:3099}
       AGENT_GESTION_BACNET_TOKEN: ${BACNET_BRIDGE_TOKEN:-}
       AGENT_GESTION_HOSTS: ${AGENTE_TEC3_HOSTS:-}
+      # Secciones extra del config del agente (si el archivo existe). En el servidor:
+      # config/agente-tec3/extra.yaml con el receptor LoRa directo (loraGateway, UDP 1700) y las
+      # llaves de los sensores. Lleva llaves: esta fuera de git (.gitignore).
+      AGENT_EXTRA_CONFIG: /config/extra.yaml
       TZ: America/Guatemala
+    ports:
+      # Gateways LoRa que envian directo (Semtech UDP), sin pasar por ChirpStack.
+      - "1700:1700/udp"
     volumes:
       - agente_tec3_data:/data
+      - ./config/agente-tec3:/config:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       - api
       - mosquitto
+
+  # Puente HTTP -> BACnet/IP para los aires del TEC 3 (lo usan el agente y la API en el puerto 3099,
+  # con BACNET_BRIDGE_TOKEN). Usa la red del servidor para llegar por UDP 47808 a la LAN del edificio.
+  bacnet-bridge:
+    profiles: ["agente-tec3"]
+    build: ./apps/bacnet-bridge
+    image: nodivo-bacnet-bridge:1.0.0
+    restart: unless-stopped
+    <<: *logs
+    network_mode: host
+    environment:
+      BACNET_BRIDGE_PORT: ${BACNET_BRIDGE_PORT:-3099}
+      BACNET_BRIDGE_TOKEN: ${BACNET_BRIDGE_TOKEN:-}
+      BACNET_INTERFACE: ${BACNET_INTERFACE:-0.0.0.0}
+      BACNET_BROADCAST_ADDRESS: ${BACNET_BROADCAST_ADDRESS:-255.255.255.255}
+      BACNET_KNOWN_DEVICES: ${BACNET_KNOWN_DEVICES:-}
 
   web:
     build:

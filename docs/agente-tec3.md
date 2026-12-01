@@ -56,6 +56,19 @@ un aire de prueba → el resto de los aires → con todo estable, apagar el bacn
 
 ## Instalación (servidor central)
 
+**Un solo agente para todo el TEC 3** (desde 2026-12-01), en Docker:
+
+- **Gestión:** los equipos que la API le pasa (Home Assistant, MQTT, LoRaWAN por ChirpStack y aires BACnet
+  por el puente `bacnet-bridge`, también en Docker).
+- **Receptor LoRa directo** (`loraGateway`, Semtech UDP en el puerto **1700/udp** del servidor) con las llaves
+  de los sensores, para gateways que envíen directo sin ChirpStack. Va en `config/agente-tec3/extra.yaml`
+  (fuera de git porque lleva llaves; dueño uid 10001, permisos 640). El entrypoint lo agrega al config si
+  existe (`AGENT_EXTRA_CONFIG`).
+
+Reemplaza a los agentes nativos `~/agente-go` (TEC 3 anterior) y `~/agente-go-tec3-oficina` (receptor UDP
+1700), retirados a `~/backups/retirados-20261201/`.
+
+
 En `~/siasa-iot-platform/.env`:
 
 ```

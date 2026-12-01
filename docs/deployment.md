@@ -55,40 +55,33 @@ VITE_WS_URL=ws://192.168.70.4:3010/ws
 
 ## Puente BACnet (aires acondicionados)
 
-`apps/bacnet-bridge` corre nativo en el servidor (fuera de Docker, usuario `api`), lo arranca
-`~/siasa-iot-platform/start-bacnet-bridge.sh` desde el crontab (`@reboot`) y escribe en
-`logs/bacnet-bridge.log`. El API en Docker le habla directo por
-`BACNET_BRIDGE_URL=http://host.docker.internal:3099` (`extra_hosts` en `docker-compose.yml`).
-El token debe ser el mismo en `.env` y en `start-bacnet-bridge.sh`.
-
-Solo un puente debe consultar el gateway (`10.3.0.11`) a la vez: no dejar corriendo otro en un
-PC de desarrollo contra el mismo gateway.
+En el servidor corre en Docker: servicio `bacnet-bridge` del compose (perfil `agente-tec3`, imagen
+`nodivo-bacnet-bridge`), con `network_mode: host` para hablar UDP 47808 con la LAN del edificio. Escucha
+en el puerto 3099 con `BACNET_BRIDGE_TOKEN`; la API y el agente le llegan por `host.docker.internal:3099`.
+Variables en el `.env`: `BACNET_INTERFACE` (192.168.70.4), `BACNET_BROADCAST_ADDRESS`,
+`BACNET_KNOWN_DEVICES=10.3.0.11=9000` (el Who-Is no recibe respuesta del gateway, pero las lecturas y
+escrituras unicast si; con el deviceId conocido se salta el Who-Is).
 
 ```bash
-# reiniciar el puente
-pkill -f "apps/bacnet-bridge/server.js"; setsid nohup sh ./start-bacnet-bridge.sh >/dev/null 2>&1 &
-tail -f logs/bacnet-bridge.log
+docker compose logs -f bacnet-bridge
+docker compose restart bacnet-bridge
 ```
 
-En este servidor el Who-Is no recibe respuesta del gateway (el I-Am sale por broadcast en la red
-10.3.0.x y no llega), pero las lecturas y escrituras unicast si funcionan. Por eso
-`start-bacnet-bridge.sh` pasa `BACNET_KNOWN_DEVICES=10.3.0.11=9000`: con el deviceId conocido,
-`POST /discover` se salta el Who-Is.
+Solo un puente debe consultar el gateway (`10.3.0.11`) a la vez: no dejar otro en un PC de desarrollo.
+En Windows (Docker Desktop) la red del host no llega a la LAN: ahi el puente se corre con
+`node apps/bacnet-bridge/server.js`.
 
-Ojo al reiniciar por SSH: `pkill -f`/`pgrep -f` con el nombre del script tambien matchea la propia
-linea de comando de la sesion SSH y la mata. Usar el PID (`ss -lntp | grep 3099`).
+Hasta el 2026-12-01 corria fuera de Docker (servicio systemd); la unidad y su `bacnet-bridge.env` quedaron
+en `~/backups/retirados-20261201/`.
 
-## Agente_Go (servidor)
+## Agente Go TEC 3 (servidor)
 
-Instalado en `~/agente-go/` (binario `agente-go` linux/amd64, `config.yaml` con permisos 600 y la
-API key `role=agent` "Agente TEC3 (servidor)"). Lo arranca `~/agente-go/start-agente-go.sh` desde
-el crontab (`@reboot`), que lo reinicia si se cae; log en `~/agente-go/agente-go.log`.
-`buildingKey: tec3-nivel10`, fuentes LoRaWAN (`192.168.70.6`) y BACnet (via el puente local).
-El estado del ultimo sync se ve en la pestaña "Agente Go" (`GET /devices/agent-status`).
+Un solo agente, en Docker: servicio `agente-tec3` del compose. Detalle en [agente-tec3.md](./agente-tec3.md).
+Los agentes nativos anteriores (`~/agente-go`, `~/agente-go-tec3-oficina`) y sus `@reboot` se retiraron el
+2026-12-01; sus carpetas quedaron en `~/backups/retirados-20261201/`. Nada de este proyecto corre fuera de Docker.
 
 ```bash
-tail -f ~/agente-go/agente-go.log
-kill $(pgrep -x agente-go)   # el script lo vuelve a levantar en 5s
+docker compose logs -f agente-tec3
 ```
 
 ## Pipeline del Contenedor API
