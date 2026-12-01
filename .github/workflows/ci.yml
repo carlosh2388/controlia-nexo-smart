@@ -44,6 +44,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: apps/Agente_Go/go.mod
+          cache-dependency-path: apps/Agente_Go/go.sum
       - name: go vet
         run: go vet ./...
       - name: Pruebas
