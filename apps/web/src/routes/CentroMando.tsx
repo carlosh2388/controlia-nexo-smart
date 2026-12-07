@@ -50,6 +50,7 @@ import { PublicarGravix } from "../components/asistente/GravixGlobal";
 import ArquitecturaGravix from "../components/centro/ArquitecturaGravix";
 import ExportarHistorial, { type EquipoExportable } from "../components/centro/ExportarHistorial";
 import { VISTAS_ADMIN, type Accion as AccionGravix } from "../components/asistente/comandos";
+import GravixRobot, { COLOR_ROBOT, TEXTO_ROBOT, useGravixEstado } from "../components/asistente/GravixRobot";
 
 /**
  * Centro de mando (mockup aprobado "Diseño final"): las 10 sedes del IGSS en una sola pantalla.
@@ -1953,6 +1954,7 @@ const ATAJOS_GRAVIX = ["¿Qué puede fallar?", "Equipos fuera de línea", "Gener
 /** Tarjeta de Gravix en el panel derecho: resumen hablado, alertas, microfono y preguntas rapidas. */
 function TarjetaGravix({ vista, alarmas, onAlertas }: { vista: CentroVista; alarmas: Alarma[]; onAlertas: () => void }) {
   const t = vista.totales;
+  const estadoRobot = useGravixEstado((s) => s.estado);
   const crit = alarmas.filter((a) => a.severidad === "critico");
   const adv = alarmas.filter((a) => a.severidad !== "critico");
   const sedesDe = (l: Alarma[]) => [...new Set(l.map((a) => a.sedeNombre))];
@@ -1967,10 +1969,14 @@ function TarjetaGravix({ vista, alarmas, onAlertas }: { vista: CentroVista; alar
   return (
     <section aria-label="Gravix, asistente" className="panel flex flex-col gap-3 p-4" style={{ borderColor: "#1e4b73", background: "linear-gradient(160deg,#0d2340,#0b1220 70%)" }}>
       <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full font-extrabold text-white" style={{ background: "radial-gradient(circle at 35% 30%,#7dd3fc,#2563eb 60%,#1e3a8a)", boxShadow: "0 0 22px rgba(56,189,248,.55)" }}>G</span>
+        <span className="-my-2 shrink-0">
+          <GravixRobot estado={estadoRobot} size={56} />
+        </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <b className="text-[14px] text-slate-100">Gravix</b>
-          <span className="text-[11px] text-slate-400">Asistente de voz del Centro de mando</span>
+          <span className="text-[11px] text-slate-400">
+            Asistente de voz del Centro de mando · <span style={{ color: COLOR_ROBOT[estadoRobot].luz }}>{TEXTO_ROBOT[estadoRobot]}</span>
+          </span>
         </span>
         <span className="voz-gravix flex h-5 items-end gap-[3px]" aria-hidden="true">
           {[0, 0.2, 0.5, 0.7, 0.35].map((d) => <span key={d} style={{ animationDelay: `-${d}s` }} />)}

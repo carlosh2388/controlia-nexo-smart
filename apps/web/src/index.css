@@ -202,3 +202,62 @@ body {
   .sd-ring, .sd-bar, .sd-door-panel, .sd-fdoor-l, .sd-fdoor-r, .sd-fridge-3d, .sd-leo-3d, .sd-fade, .sd-needle { transition: none; }
   .sd-fridge-btn[aria-pressed="true"] .sd-fridge-3d, .sd-leo-btn[aria-pressed="true"] .sd-leo-3d { animation: none; }
 }
+
+/* ---------- Encabezado (Devices.tsx) ---------- */
+.encabezado {
+  background:
+    radial-gradient(1100px 280px at 12% -70%, rgba(56, 189, 248, 0.14), transparent 60%),
+    radial-gradient(900px 260px at 100% -80%, rgba(99, 102, 241, 0.14), transparent 60%),
+    rgba(5, 11, 23, 0.9);
+}
+.encabezado-linea {
+  background: linear-gradient(90deg, transparent, #22d3ee 25%, #6366f1 65%, transparent);
+  background-size: 200% 100%;
+  animation: enc-brillo 8s linear infinite;
+}
+@keyframes enc-brillo { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+.reloj-puntos { animation: enc-tic 1s steps(1) infinite; }
+@keyframes enc-tic { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+
+/* Pestañas: el recuadro del icono sube y brilla; cada icono tiene su animacion. */
+.pestana .pestana-tile { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, background 0.25s; }
+.pestana:hover .pestana-tile, .pestana:focus-visible .pestana-tile { transform: translateY(-2px) scale(1.1); box-shadow: 0 6px 18px var(--c), 0 0 0 1px var(--c) inset; }
+.pestana .pestana-tip { display: none; }
+.pestana:hover .pestana-tip, .pestana:focus-visible .pestana-tip { display: block; animation: enc-aparece 0.18s ease-out; }
+@keyframes enc-aparece { from { opacity: 0; transform: translate(-50%, -4px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.pestana-centro:hover .pestana-ico path { stroke-dasharray: 48; animation: ico-dibuja 0.9s linear infinite; }
+.pestana-classic:hover .pestana-ico { animation: ico-late 0.7s ease-in-out infinite; }
+.pestana-building:hover .pestana-ico { animation: ico-luz 0.9s ease-in-out infinite; }
+.pestana-automations:hover .pestana-ico { animation: ico-gira 1.6s linear infinite; }
+.pestana-sedes:hover .pestana-ico { animation: ico-rebota 0.7s ease-in-out infinite; }
+.pestana-equipos:hover .pestana-ico { animation: ico-brilla 0.8s ease-in-out infinite; }
+.pestana-gravix:hover .pestana-ico { animation: ico-destello 0.5s ease-in-out infinite; }
+.pestana-usuarios:hover .pestana-ico { animation: ico-mueve 0.6s ease-in-out infinite; }
+@keyframes ico-dibuja { from { stroke-dashoffset: 48; } to { stroke-dashoffset: 0; } }
+@keyframes ico-late { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2); } }
+@keyframes ico-luz { 0%, 100% { filter: none; } 50% { filter: drop-shadow(0 0 6px #a5b4fc); } }
+@keyframes ico-gira { to { transform: rotate(360deg); } }
+@keyframes ico-rebota { 0%, 100% { transform: translateY(0); } 35% { transform: translateY(-4px); } 65% { transform: translateY(1px); } }
+@keyframes ico-brilla { 0%, 100% { filter: none; } 50% { filter: drop-shadow(0 0 7px #fbbf24); } }
+@keyframes ico-destello { 0%, 100% { opacity: 1; filter: none; } 50% { opacity: 0.4; filter: drop-shadow(0 0 6px #facc15); } }
+@keyframes ico-mueve { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+
+/* Agente: nucleo hexagonal que late y ondas que se expanden a los lados (no gira). */
+.ag-ola { opacity: 0; transform-box: fill-box; animation: ag-ola 2.1s ease-out infinite; }
+.ag-ola-izq { transform-origin: right center; --d: -10px; }
+.ag-ola-der { transform-origin: left center; --d: 10px; }
+@keyframes ag-ola { 0% { opacity: 0; transform: translateX(0) scale(0.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateX(var(--d)) scale(1.25); } }
+.ag-hex { animation: ag-hex 1.8s ease-in-out infinite; }
+@keyframes ag-hex { 0%, 100% { stroke-opacity: 0.55; } 50% { stroke-opacity: 1; } }
+.ag-nucleo { animation: ag-nucleo 1.8s ease-in-out infinite; }
+@keyframes ag-nucleo { 0%, 100% { transform: scale(0.8); opacity: 0.75; } 50% { transform: scale(1.08); opacity: 1; } }
+.ag-alarma { animation: ag-alarma 1s ease-in-out infinite; }
+@keyframes ag-alarma { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+.ag-detalle { animation: enc-aparece-der 0.18s ease-out; }
+@keyframes enc-aparece-der { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .encabezado-linea, .reloj-puntos, .ag-ola, .ag-hex, .ag-nucleo { animation-duration: 6s; }
+  .pestana:hover .pestana-ico, .pestana:hover .pestana-ico path { animation: none; }
+}

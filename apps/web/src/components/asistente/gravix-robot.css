@@ -1,0 +1,76 @@
+/* Gravix como robot (GravixRobot.tsx). */
+@keyframes gxr-flota { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes gxr-sombra { 0%, 100% { transform: scaleX(1); opacity: 0.55; } 50% { transform: scaleX(0.8); opacity: 0.3; } }
+@keyframes gxr-parpadeo { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes gxr-foco { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes gxr-onda { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(2.2); opacity: 0; } }
+@keyframes gxr-barra { 0%, 100% { transform: scaleY(0.25); } 50% { transform: scaleY(1); } }
+@keyframes gxr-punto { 0%, 100% { opacity: 0.2; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+@keyframes gxr-saluda { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-28deg); } 75% { transform: rotate(-8deg); } }
+@keyframes gxr-nucleo { 0%, 100% { opacity: 0.6; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.05); } }
+@keyframes gxr-tiembla { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-2px); } 40% { transform: translateX(2px); } 60% { transform: translateX(-1px); } }
+
+.gxr .gxr-flota { animation: gxr-flota 3s ease-in-out infinite; }
+.gxr .gxr-sombra { transform-box: fill-box; transform-origin: center; animation: gxr-sombra 3s ease-in-out infinite; }
+.gxr .gxr-ojos { transition: transform 0.15s ease-out; }
+.gxr .gxr-ojo { transform-box: fill-box; transform-origin: center; animation: gxr-parpadeo 4.5s ease-in-out infinite; }
+.gxr .gxr-foco { animation: gxr-foco 1.6s ease-in-out infinite; }
+.gxr .gxr-nucleo { transform-box: fill-box; transform-origin: center; animation: gxr-nucleo 1.8s ease-in-out infinite; }
+.gxr .gxr-brazo { transform-box: fill-box; transform-origin: 20% 15%; }
+.gxr .gxr-barras, .gxr .gxr-puntos, .gxr .gxr-oreja { display: none; }
+.gxr .gxr-barra { transform-box: fill-box; transform-origin: center; animation: gxr-barra 0.5s ease-in-out infinite; }
+.gxr .gxr-punto { animation: gxr-punto 1s ease-in-out infinite; }
+.gxr .gxr-oreja { transform-box: fill-box; transform-origin: center; animation: gxr-onda 1.4s ease-out infinite; }
+
+/* Estados */
+.gxr-espera .gxr-brazo { animation: gxr-saluda 2.4s ease-in-out 1; }
+.gxr-escuchando .gxr-oreja { display: inline; }
+.gxr-escuchando .gxr-flota { animation-duration: 2s; }
+.gxr-pensando .gxr-ojos, .gxr-pensando .gxr-sonrisa { display: none; }
+.gxr-pensando .gxr-puntos { display: inline; }
+.gxr-hablando .gxr-sonrisa { display: none; }
+.gxr-hablando .gxr-barras { display: inline; }
+.gxr-alerta .gxr-flota { animation: gxr-tiembla 0.5s ease-in-out infinite; }
+.gxr-alerta .gxr-foco { animation-duration: 0.5s; }
+
+/* Saluda al pasarle el cursor (al robot o al boton que lo contiene). */
+.gxr:hover .gxr-brazo, .gx-robot-btn:hover .gxr-brazo, .gx-robot-btn:focus-visible .gxr-brazo { animation: gxr-saluda 0.9s ease-in-out infinite; }
+
+/* Boton flotante (reemplaza la burbuja «G»). */
+.gx-robot-btn {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  width: 84px;
+  height: 100px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+}
+.gx-robot-btn:hover { transform: translateY(-3px) scale(1.04); }
+.gx-robot-btn:focus-visible { outline: 2px solid #38bdf8; outline-offset: 3px; border-radius: 14px; }
+.gx-robot-alarma {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 0 0 3px #050b17, 0 0 12px #ef4444;
+}
+.gx-panel.fijo ~ .gx-robot-btn { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gxr .gxr-flota, .gxr .gxr-sombra, .gxr .gxr-foco, .gxr .gxr-nucleo, .gxr .gxr-oreja, .gxr .gxr-barra, .gxr .gxr-punto { animation-duration: 8s; }
+  .gxr:hover .gxr-brazo, .gx-robot-btn:hover .gxr-brazo { animation: none; }
+}

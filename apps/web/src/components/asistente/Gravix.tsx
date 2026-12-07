@@ -32,6 +32,7 @@ const APP_A_PESTANA: Record<string, Pestana> = {
 /** Ordenes que siempre se resuelven aqui (rapido y sin costo), aunque la IA este activa. */
 const SIEMPRE_LOCAL = new Set<Accion["tipo"]>(["detalle", "pestana", "sede", "equipo", "alertas", "vista", "inicio", "sala", "cerrar", "callar", "avisos", "gracias", "adios", "menu", "saludo", "pedir_sede", "pedir_telemetria"]);
 import "./gravix-asistente.css";
+import GravixRobot, { TEXTO_ROBOT, useGravixEstado, type EstadoRobot } from "./GravixRobot";
 
 /**
  * Gravix: asistente de voz de la aplicacion (sin IA ni licencias: todo corre aqui).
@@ -1424,7 +1425,11 @@ export default function Gravix(props: Props) {
     setTexto("");
   };
 
-  const estadoOrbe = escuchando ? "escuchando" : hablando ? "hablando" : "";
+  const criticas = props.alarmas.filter((a) => a.severidad === "critico").length;
+  const estadoRobot: EstadoRobot = escuchando ? "escuchando" : pensando || pasos ? "pensando" : hablando ? "hablando" : criticas ? "alerta" : "espera";
+  // El mismo estado lo usa el robot de la tarjeta de Gravix del Centro de mando.
+  const setEstadoRobot = useGravixEstado((s) => s.setEstado);
+  useEffect(() => setEstadoRobot(estadoRobot), [estadoRobot, setEstadoRobot]);
   const sinVoz = !Reconocimiento;
 
   return (
@@ -1463,7 +1468,9 @@ export default function Gravix(props: Props) {
       {abierto && (
         <section aria-label="Asistente Gravix" className={`gx-panel ${prefs.fijo ? "fijo" : ""}`}>
           <header className="flex items-center gap-3 border-b border-slate-800 px-4 py-3">
-            <span className={`gx-orbe gx-orbe-mini ${estadoOrbe}`} aria-hidden="true" />
+            <span className="-my-1 shrink-0">
+              <GravixRobot estado={estadoRobot} size={40} />
+            </span>
             <div className="min-w-0 flex-1">
               <strong className="flex items-center gap-1.5 text-sm tracking-wide text-slate-50">
                 GRAVIX
@@ -1670,8 +1677,15 @@ export default function Gravix(props: Props) {
       )}
       {informe && <InformeTurno informe={informe} onCerrar={cerrarInforme} onEscuchar={() => hablar(`Informe del turno. ${informe.resumen.map((r) => `${r.k}: ${r.v.replace("/", " de ")}`).join(". ")}. ${informe.secciones.slice(0, 3).map((s) => `${s.titulo}: ${s.filas.slice(0, 4).join(" ")}`).join(" ")}`, true)} />}
 
-      <button type="button" onClick={abrirPanel} aria-label={abierto ? "Ocultar Gravix" : "Abrir Gravix, asistente del Centro de mando"} title="Gravix · asistente de voz" className={`gx-orbe ${estadoOrbe} ${props.alarmas.some((a) => a.severidad === "critico") ? "alerta" : ""}`}>
-        <span className="gx-letra">G</span>
+      <button
+        type="button"
+        onClick={abrirPanel}
+        aria-label={`${abierto ? "Ocultar Gravix" : "Abrir Gravix, asistente del Centro de mando"} · ${TEXTO_ROBOT[estadoRobot]}${criticas ? ` · ${criticas} alarma(s) crítica(s)` : ""}`}
+        title="Gravix · asistente de voz"
+        className="gx-robot-btn"
+      >
+        <GravixRobot estado={estadoRobot} size={80} />
+        {criticas > 0 && <span className="gx-robot-alarma" aria-hidden="true">{criticas}</span>}
       </button>
     </div>
   );

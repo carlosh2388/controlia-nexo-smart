@@ -43,7 +43,8 @@ import {
   TrashIcon,
 } from "../components/icons";
 import { ToastContainer, useToasts } from "../components/Toast";
-import GlobalActivityIndicator from "../components/GlobalActivityIndicator";
+import AgenteEstado from "../components/AgenteEstado";
+import PestanaIcono, { PESTANA_AYUDA, PESTANA_COLOR } from "../components/PestanaIcono";
 import { ROLE_LABEL, TAB_DEFS, useAccess } from "../api/access";
 import CentroMando from "./CentroMando";
 import GravixGlobal from "../components/asistente/GravixGlobal";
@@ -504,19 +505,20 @@ export default function Devices() {
 
   return (
     <div className="min-h-screen bg-slate-950">
-      <header className="sticky top-0 z-10 border-b border-[#16223a] bg-[#060a13]/85 backdrop-blur">
+      <header className="encabezado sticky top-0 z-20 border-b border-slate-400/10 backdrop-blur">
+        <div aria-hidden="true" className="encabezado-linea h-0.5" />
         <div
-          className={`mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-3 ${
+          className={`mx-auto flex flex-wrap items-center gap-x-3.5 gap-y-2 px-6 py-3 ${
             view === "building" || view === "gravix" || view === "centro" ? "max-w-[1920px]" : view === "sedes" || view === "usuarios" || view === "equipos" ? "max-w-[1360px]" : "max-w-6xl"
           }`}
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-blue-500 to-cyan-400 text-white shadow-[0_0_18px_rgba(56,189,248,.45)]">
+          <div className="flex min-w-0 items-center gap-3 pr-1.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-gradient-to-br from-blue-600 to-cyan-400 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,.14),0_6px_18px_rgba(34,211,238,.28)]">
               <ChipLogo className="h-5 w-5" />
             </div>
             <div className="min-w-0 leading-tight">
-              <span className="block truncate font-semibold text-slate-100">{APP_NAME}</span>
-              <span className="block text-[10px] uppercase tracking-wide text-slate-500">by SIASA</span>
+              <span className="block truncate text-[17px] font-extrabold tracking-tight text-slate-50">{APP_NAME}</span>
+              <span className="block text-[10px] font-semibold uppercase tracking-[.16em] text-slate-400">by SIASA</span>
             </div>
           </div>
 
@@ -530,9 +532,9 @@ export default function Devices() {
               window.dispatchEvent(new CustomEvent("gravix:orden", { detail: { texto } }));
               setBusquedaGlobal("");
             }}
-            className="order-last flex min-h-[40px] w-full items-center gap-2 rounded-[10px] border border-[#1f2d47] bg-[#0b1220] px-3 text-slate-400 focus-within:border-sky-500 md:order-none md:w-auto md:max-w-[420px] md:flex-1"
+            className="order-last flex min-h-[42px] w-full items-center gap-2.5 rounded-[10px] border border-slate-400/20 bg-slate-900/60 px-3.5 text-sky-300 transition-shadow focus-within:border-sky-400 focus-within:shadow-[0_0_0_4px_rgba(56,189,248,.14)] md:order-none md:w-auto md:max-w-[460px] md:flex-1"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
             <label htmlFor="busqueda-global" className="sr-only">Buscar sede, equipo o pantalla</label>
             <input
               id="busqueda-global"
@@ -543,39 +545,51 @@ export default function Devices() {
               placeholder="Buscar sede, equipo o inventario…"
               className="min-w-0 flex-1 border-0 bg-transparent text-[13px] text-slate-100 outline-none placeholder:text-slate-500"
             />
-            <kbd className="mono hidden rounded border border-[#1f2d47] px-1.5 text-[10px] text-slate-400 sm:inline">Ctrl K</kbd>
+            <kbd className="mono hidden rounded-md border border-slate-400/20 bg-slate-400/10 px-1.5 py-0.5 text-[10px] text-slate-300 sm:inline">Ctrl K</kbd>
           </form>}
 
-          <div className="hidden items-center gap-2 rounded-full border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-sm text-slate-300 xl:flex">
-            <BuildingIcon className="h-4 w-4 text-sky-400" />
-            <span className="font-medium text-slate-100">{BUILDING_CONTEXT.building}</span>
-            <span className="text-slate-600">&middot;</span>
-            <span>{BUILDING_CONTEXT.level}</span>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-3">
-            <div className="hidden sm:block">
-              <LiveClock />
+          <div className="ml-auto flex flex-wrap items-center gap-2.5">
+            {/* Edificio y reloj en un mismo recuadro. */}
+            <div className="hidden min-h-[42px] items-center rounded-[10px] border border-slate-400/15 bg-slate-900/55 sm:flex">
+              <span className="hidden items-center gap-2 px-3.5 text-[13px] xl:flex">
+                <BuildingIcon className="h-4 w-4 text-sky-400" />
+                <b className="text-slate-50">{BUILDING_CONTEXT.building}</b>
+                <span className="text-slate-500">&middot;</span>
+                <span className="text-slate-300">{BUILDING_CONTEXT.level}</span>
+              </span>
+              <span aria-hidden="true" className="hidden h-[22px] w-px bg-slate-400/20 xl:block" />
+              <span className="px-3.5">
+                <LiveClock />
+              </span>
             </div>
-            <span className="hidden items-center gap-2 lg:flex">
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-[#1e3a5f] text-[12px] font-bold text-slate-100" aria-hidden="true">
-                {(user?.username ?? "?").slice(0, 2).toUpperCase()}
+
+            {/* Usuario y Salir. */}
+            <div className="flex min-h-[42px] items-center gap-2.5 rounded-[10px] border border-slate-400/15 bg-slate-900/55 px-1.5">
+              <span className="hidden items-center gap-2.5 lg:flex">
+                <span className="h-8 w-8 rounded-full bg-gradient-to-br from-cyan-400 to-indigo-500 p-0.5" aria-hidden="true">
+                  <span className="grid h-full w-full place-items-center rounded-full bg-[#0b1a33] text-[12px] font-bold text-sky-50">
+                    {(user?.username ?? "?").slice(0, 2).toUpperCase()}
+                  </span>
+                </span>
+                <span className="flex flex-col pr-1 leading-tight">
+                  <b className="text-[13px] text-slate-50">{user?.username}</b>
+                  <span className="text-[11px] text-slate-400">{ROLE_LABEL[access.data?.role ?? user?.role ?? ""] ?? user?.role}</span>
+                </span>
               </span>
-              <span className="flex flex-col leading-tight">
-                <b className="text-[13px] text-slate-100">{user?.username}</b>
-                <span className="text-[11px] text-slate-400">{ROLE_LABEL[access.data?.role ?? user?.role ?? ""] ?? user?.role}</span>
-              </span>
-            </span>
-            <button
-              onClick={handleLogout}
-              className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#1f2d47] bg-[#0b1220] px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800"
-            >
-              <LogoutIcon className="h-3.5 w-3.5" />
-              Salir
-            </button>
-            <GlobalActivityIndicator />
+              <button
+                onClick={handleLogout}
+                className="flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-400/20 px-2.5 text-xs text-slate-300 transition hover:border-sky-400 hover:text-slate-50"
+              >
+                <LogoutIcon className="h-3.5 w-3.5" />
+                Salir
+              </button>
+            </div>
+
+            <AgenteEstado />
           </div>
         </div>
+        {/* Aqui aparece la franja roja si el agente queda inactivo (AgenteEstado). */}
+        <div id="aviso-agente" />
       </header>
 
       <main
@@ -585,8 +599,8 @@ export default function Devices() {
       >
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-sky-400">
-              <BuildingIcon className="h-3.5 w-3.5" />
+            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[.12em] text-sky-400">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]" />
               {view === "centro"
                 ? "Red IGSS · Centro de mando"
                 : view === "usuarios"
@@ -599,7 +613,7 @@ export default function Devices() {
                     ? "IGSS Escuintla · Piloto Gravix"
                     : `Edificio ${BUILDING_CONTEXT.building}${view === "building" ? " · Vista de edificio" : ` · ${BUILDING_CONTEXT.level}`}`}
             </p>
-            <h1 className="text-xl font-semibold text-slate-50">
+            <h1 className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight text-slate-50">
               {view === "centro"
                 ? "Energía IGSS"
                 : view === "usuarios"
@@ -620,28 +634,43 @@ export default function Devices() {
           </div>
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
             {/* En celular las pestañas pasan a dos lineas en vez de desbordar la pagina. */}
-            <div className="flex max-w-full flex-wrap gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1">
+            {/* Pestañas con icono y color propio: al pasar el cursor el icono se anima y aparece qué hay en la pantalla. */}
+            <nav aria-label="Pantallas" className="flex max-w-full flex-wrap gap-1 rounded-[14px] border border-slate-400/15 bg-slate-900/60 p-1.5">
               {TAB_DEFS.filter((t, i) => allowed.has(TAB_TO_VIEW[t.key]) && TAB_DEFS.findIndex((o) => TAB_TO_VIEW[o.key] === TAB_TO_VIEW[t.key]) === i).map((t) => {
                 const v = TAB_TO_VIEW[t.key];
+                const on = view === v;
+                const color = PESTANA_COLOR[v];
+                const ayuda = v === "equipos" && agentPendingCount > 0 ? `${PESTANA_AYUDA[v]} · ${agentPendingCount} por revisar` : PESTANA_AYUDA[v];
                 return (
                   <button
                     key={t.key}
                     onClick={() => setView(v)}
-                    aria-current={view === v ? "page" : undefined}
-                    className={`relative rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                      view === v ? "bg-sky-600 text-white" : "text-slate-400 hover:text-slate-200"
+                    aria-current={on ? "page" : undefined}
+                    aria-describedby={`tip-${v}`}
+                    style={{ ["--c" as string]: `${color}66`, boxShadow: on ? `inset 0 0 0 1px ${color}88, 0 0 20px ${color}33` : undefined }}
+                    className={`pestana pestana-${v} relative flex min-h-[44px] items-center gap-2 rounded-[10px] py-0 pl-1.5 pr-3 text-[13px] font-semibold transition-colors ${
+                      on ? "bg-slate-400/10 text-white" : "text-slate-300 hover:text-white"
                     }`}
                   >
+                    <span
+                      className="pestana-tile grid h-[30px] w-[30px] place-items-center rounded-lg"
+                      style={{ background: on ? `linear-gradient(135deg, ${color}, ${color}aa)` : `${color}1f`, color: on ? "#0b1220" : color }}
+                    >
+                      <PestanaIcono vista={v} />
+                    </span>
                     {v === "equipos" ? "Equipos" : t.label}
                     {v === "equipos" && agentPendingCount > 0 && (
-                      <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-slate-950">
+                      <span className="absolute -right-1 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-extrabold text-slate-950 shadow-[0_0_0_2px_#050b17]">
                         {agentPendingCount}
                       </span>
                     )}
+                    <span id={`tip-${v}`} role="tooltip" className="pestana-tip pointer-events-none absolute left-1/2 top-[calc(100%+8px)] z-30 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[#1e3a5f] bg-[#071225] px-2.5 py-1.5 text-[11px] font-medium text-slate-300 shadow-xl shadow-black/50">
+                      {ayuda}
+                    </span>
                   </button>
                 );
               })}
-            </div>
+            </nav>
           </div>
         </div>
 

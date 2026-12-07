@@ -86,12 +86,23 @@ FROM tenants t WHERE t.id = a."tenantId" AND t.level = 'Nivel 10' AND a.slug = '
 
 Respaldo de los contornos anteriores en el servidor de pruebas: `~/respaldo-contornos-areas-20261130.txt`.
 
+## Encabezado y Gravix
+
+- El encabezado (`routes/Devices.tsx`) mantiene el orden: logo · buscador (Ctrl K) · edificio y reloj · usuario y Salir · **Agente activo**. Debajo van el título de la pantalla y las pestañas.
+- Pestañas: icono y color propio por vista, animación al pasar el cursor y una ayuda con lo que hay en la pantalla (`components/PestanaIcono.tsx`, CSS en `index.css`).
+- **Agente activo** (`components/AgenteEstado.tsx`): núcleo hexagonal con ondas a los lados (no gira). Siempre dice «Agente activo · en tiempo real»; no hay estado «Transmitiendo». Se pone en rojo («Agente inactivo») y muestra una franja con «Reintentar ahora» si:
+  - la API no responde (`GET /auth/me` cada 15 s; cualquier respuesta < 500 cuenta como viva),
+  - el WebSocket lleva más de 20 s desconectado (`store/conexion.store.ts`; `useDeviceSocket` reconecta solo: 5 s, 10 s… hasta 30 s),
+  - un agente que sincronizó en las últimas 24 h lleva más de 2 min sin hacerlo (`/devices/agent-status`, que también trae los agentes de las sedes Gravix).
+  Al pasar el cursor muestra el estado de cada servicio y las últimas 3 actividades.
+- **Gravix como robot** (`components/asistente/GravixRobot.tsx` + `gravix-robot.css`): botón flotante, encabezado del panel de Gravix y tarjeta de Gravix del Centro de mando. Flota, parpadea, sigue el cursor y saluda al pasarle el cursor. Estados: espera (cian), escuchando (verde), pensando (violeta), hablando (azul) y alerta (ámbar, hay alarma crítica). `Gravix.tsx` publica el estado en `useGravixEstado` para que todos los robots vayan iguales.
+
 ## Estado y Datos
 
-- `zustand`: tokens y usuario autenticado.
+- `zustand`: tokens y usuario autenticado; estado del WebSocket (`conexion.store.ts`); estado del robot de Gravix.
 - `@tanstack/react-query`: cache y refetch de dispositivos, areas y reglas.
 - `axios`: cliente REST.
-- `WebSocket`: refresca cache cuando cambian estados.
+- `WebSocket`: refresca cache cuando cambian estados y se reconecta solo si se cae.
 
 ## Assets
 

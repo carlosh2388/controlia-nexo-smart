@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "../store/auth.store";
 import { mismoOrigenSiHttps } from "../api/client";
+import { useConexionStore } from "../store/conexion.store";
 
 // Una ruta relativa (ej. "/ws", Gravix de sede detras de nginx) se arma con el host desde el que se abrio la web.
 // Abierta por HTTPS, un "ws://" se cambia a wss:// del mismo host (nginx lo pasa a la API).
@@ -17,7 +18,11 @@ interface DeviceStateMessage {
   rawPayload?: string;
 }
 
-/** Se conecta al WebSocket del backend y refresca la cache de dispositivos cuando llega un cambio de estado. */
+/**
+ * Se conecta al WebSocket del backend y refresca la cache de dispositivos cuando llega un cambio de estado.
+ * Si la conexion se cae, reintenta sola (5 s, 10 s... hasta 30 s) y deja el estado en useConexionStore
+ * para el indicador del agente del encabezado.
+ */
 export function useDeviceSocket() {
   const accessToken = useAuthStore((s) => s.accessToken);
   const queryClient = useQueryClient();
@@ -27,7 +32,11 @@ export function useDeviceSocket() {
   useEffect(() => {
     if (!accessToken) return;
 
-    const socket = new WebSocket(`${WS_URL}?token=${encodeURIComponent(accessToken)}`);
+    const setWs = useConexionStore.getState().setWs;
+    let socket: WebSocket | null = null;
+    let reintento: number | null = null;
+    let espera = 5_000;
+    let cerrado = false;
     const refreshDelayMs = 1_500;
 
     const refreshDeviceData = () => {
@@ -49,23 +58,43 @@ export function useDeviceSocket() {
       refreshTimer.current = window.setTimeout(refreshDeviceData, refreshDelayMs - elapsedMs);
     };
 
-    socket.onmessage = (event) => {
-      try {
-        const message = JSON.parse(event.data) as DeviceStateMessage;
-        if (message.type === "device.state") {
-          scheduleRefresh();
+    const conectar = () => {
+      setWs("conectando");
+      const ws = new WebSocket(`${WS_URL}?token=${encodeURIComponent(accessToken)}`);
+      socket = ws;
+      ws.onopen = () => {
+        espera = 5_000;
+        setWs("conectado");
+        // Lo que cambio mientras no habia conexion.
+        if (reintento !== null || lastRefreshAt.current > 0) scheduleRefresh();
+      };
+      ws.onclose = () => {
+        if (cerrado) return;
+        setWs("desconectado");
+        reintento = window.setTimeout(conectar, espera);
+        espera = Math.min(espera * 2, 30_000);
+      };
+      ws.onmessage = (event) => {
+        try {
+          const message = JSON.parse(event.data) as DeviceStateMessage;
+          if (message.type === "device.state") {
+            scheduleRefresh();
+          }
+        } catch {
+          // mensaje no reconocido, se ignora
         }
-      } catch {
-      // mensaje no reconocido, se ignora
-      }
+      };
     };
+    conectar();
 
     return () => {
+      cerrado = true;
+      if (reintento !== null) window.clearTimeout(reintento);
       if (refreshTimer.current !== null) {
         window.clearTimeout(refreshTimer.current);
         refreshTimer.current = null;
       }
-      socket.close();
+      socket?.close();
     };
   }, [accessToken, queryClient]);
 }
