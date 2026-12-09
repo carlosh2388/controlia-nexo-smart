@@ -41,7 +41,7 @@ MQTT_URL=mqtt://mosquitto:1883
 JWT_ACCESS_SECRET=<openssl rand -hex 32>
 JWT_ACCESS_EXPIRES_IN=15m
 JWT_REFRESH_SECRET=<openssl rand -hex 32>
-JWT_REFRESH_EXPIRES_IN=7d
+JWT_REFRESH_EXPIRES_IN=30d   # la web renueva sola; la sesión solo se cierra con "Salir" o tras 30 días sin abrirla
 API_PORT=3000
 CORS_ORIGIN=http://192.168.70.4:5173
 ```
@@ -79,6 +79,10 @@ en `~/backups/retirados-20261201/`.
 Un solo agente, en Docker: servicio `agente-tec3` del compose. Detalle en [agente-tec3.md](./agente-tec3.md).
 Los agentes nativos anteriores (`~/agente-go`, `~/agente-go-tec3-oficina`) y sus `@reboot` se retiraron el
 2026-12-01; sus carpetas quedaron en `~/backups/retirados-20261201/`. Nada de este proyecto corre fuera de Docker.
+
+Desde el 2026-12-09 corre con `AGENT_REMOTE_CONFIG: "true"`: su config (sección `gestion` + `loraGateway`) vive en la
+API como config remota y los medidores Modbus de TEC 3 se agregan desde la web (Equipos → Descubrir y agregar,
+agente `tec3`). La API acepta la sección `gestion` y enmascara sus contraseñas y el token del puente BACnet.
 
 ```bash
 docker compose logs -f agente-tec3

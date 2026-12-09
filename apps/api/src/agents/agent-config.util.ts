@@ -11,7 +11,9 @@ export type AgentProtocolsConfig = Record<string, unknown>;
 /** Valor que reemplaza a un secreto al mandarlo a la web. Si vuelve igual en un PUT, se conserva el guardado. */
 export const SECRET_MASK = "********";
 
-const SECTIONS = ["mqtt", "lorawan", "bacnet", "modbus", "modbusServers", "loraGateway", "discovery"] as const;
+// "gestion": brokers y puente que usa un agente que maneja equipos en lugar de la API (Equipos que maneja).
+const SECTIONS = ["mqtt", "lorawan", "bacnet", "modbus", "modbusServers", "loraGateway", "discovery", "gestion"] as const;
+const GESTION_BROKERS = ["mqtt", "lorawan"] as const;
 const KEY_SECRETS = ["nwkSKey", "appSKey", "appKey"] as const;
 
 type Obj = Record<string, any>;
@@ -110,6 +112,18 @@ export function validateAgentConfig(config: unknown): AgentProtocolsConfig {
     if (gw.keys !== undefined && !Array.isArray(gw.keys)) fail("loraGateway.keys", "debe ser una lista");
   }
 
+  const g = config.gestion;
+  if (g !== undefined && g !== null) {
+    if (!isObj(g)) fail("gestion", "debe ser un objeto");
+    for (const name of GESTION_BROKERS) {
+      const b = g[name];
+      if (b === undefined || b === null) continue;
+      if (!isObj(b)) fail(`gestion.${name}`, "debe ser un objeto");
+      checkBrokerUrl(`gestion.${name}.brokerUrl`, b.brokerUrl, !!g.enabled);
+    }
+    if (g.hostsPermitidos !== undefined && g.hostsPermitidos !== null && !Array.isArray(g.hostsPermitidos)) fail("gestion.hostsPermitidos", "debe ser una lista");
+  }
+
   return config;
 }
 
@@ -120,6 +134,10 @@ export function maskSecrets(config: AgentProtocolsConfig): AgentProtocolsConfig 
     if (isObj(out[name]) && out[name].password) out[name].password = SECRET_MASK;
   }
   if (isObj(out.bacnet) && out.bacnet.bridgeToken) out.bacnet.bridgeToken = SECRET_MASK;
+  if (isObj(out.gestion)) {
+    for (const name of GESTION_BROKERS) if (isObj(out.gestion[name]) && out.gestion[name].password) out.gestion[name].password = SECRET_MASK;
+    if (out.gestion.bacnetBridgeToken) out.gestion.bacnetBridgeToken = SECRET_MASK;
+  }
   if (isObj(out.loraGateway) && Array.isArray(out.loraGateway.keys)) {
     for (const k of out.loraGateway.keys) {
       if (!isObj(k)) continue;
@@ -137,6 +155,12 @@ export function restoreSecrets(next: AgentProtocolsConfig, previous: AgentProtoc
     if (isObj(out[name]) && out[name].password === SECRET_MASK) out[name].password = prev[name]?.password ?? "";
   }
   if (isObj(out.bacnet) && out.bacnet.bridgeToken === SECRET_MASK) out.bacnet.bridgeToken = prev.bacnet?.bridgeToken ?? "";
+  if (isObj(out.gestion)) {
+    for (const name of GESTION_BROKERS) {
+      if (isObj(out.gestion[name]) && out.gestion[name].password === SECRET_MASK) out.gestion[name].password = prev.gestion?.[name]?.password ?? "";
+    }
+    if (out.gestion.bacnetBridgeToken === SECRET_MASK) out.gestion.bacnetBridgeToken = prev.gestion?.bacnetBridgeToken ?? "";
+  }
   if (isObj(out.loraGateway) && Array.isArray(out.loraGateway.keys)) {
     const prevKeys: Obj[] = Array.isArray(prev.loraGateway?.keys) ? prev.loraGateway.keys : [];
     out.loraGateway.keys.forEach((k: unknown, i: number) => {

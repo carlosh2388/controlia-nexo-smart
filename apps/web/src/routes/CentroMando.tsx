@@ -45,6 +45,7 @@ import {
   type RedSede,
 } from "../api/red";
 import { BotonJsonV1, EditarSede, GestionGrupos, NuevaSede } from "../components/red/RedAdmin";
+import { BotonApiSede } from "../components/red/ApiSede";
 import { AlarmasCorreos as ModuloAlarmasCorreos } from "../components/red/AlarmasCorreos";
 import { PublicarGravix } from "../components/asistente/GravixGlobal";
 import ArquitecturaGravix from "../components/centro/ArquitecturaGravix";
@@ -83,6 +84,8 @@ const ESTADO_TXT: Record<string, string> = {
   en_espera_generador_apagado: "En espera",
 };
 const OK_ESTADOS = new Set(["ok", "generador_en_marcha", "en_espera_generador_apagado"]);
+/** Estados del monitoreo central que significan que el EBO perdió el medidor (no que el medidor midió algo raro). */
+const EBO_SIN_COMUNICACION = new Set(["fuera_de_linea", "sin_cambio"]);
 
 const fmt = (v: number | null | undefined, d = 1) => (v == null || !Number.isFinite(v) ? "—" : v.toFixed(d));
 const fechaHora = (s: string | null | undefined) => (s ? new Date(s).toLocaleString("es-GT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
@@ -364,7 +367,23 @@ function useEquipos(vista: CentroVista | undefined, pilot: PilotDevice[], pilotD
           const c = s.dispositivos.find((d) => !usados.has(d.id) && (d.nombre === p.name || (code && d.inventario === code && (kindDeCentral(d) === "gen") === (k === "gen")))) ?? null;
           if (c) usados.add(c.id);
           const direct = pilotDirect.find((x) => x.name === p.name) ?? null;
-          const offline = p.state === "offline" && (!direct || direct.state === "offline");
+          // Se reporta cualquier falla, venga de donde venga (antes bastaba con que UN camino dijera "en línea"
+          // y el EBO, que repite el último valor cuando pierde el medidor, lo mostraba activo):
+          //  - directo (Agente Go) sin respuesta,
+          //  - EBO / api-SIASA sin comunicación (la copia del EBO en Gravix o el estado del monitoreo central).
+          const directoCaido = !!direct && direct.state === "offline";
+          // Del lado EBO solo cuentan las fallas de comunicación (no "vigilantes desconectados" ni "voltaje en cero"):
+          // fuera de línea, valor congelado o la alarma MEDIDOR_FUERA_DE_LINEA abierta en la sede.
+          const alarmaFuera = s.abiertos.some((a) => a.evento === "MEDIDOR_FUERA_DE_LINEA" && ((!!c && a.dispositivo === c.nombre) || (!!code && a.inventario === code)));
+          const eboCaido = p.state === "offline" || (!s.sin_respuesta && ((!!c && EBO_SIN_COMUNICACION.has(c.estado)) || alarmaFuera));
+          const offline = directoCaido || eboCaido;
+          const estadoTxt = directoCaido && eboCaido
+            ? "Fuera de línea (directo y EBO)"
+            : directoCaido
+              ? "Fuera de línea · sin respuesta directa (el EBO repite el último valor)"
+              : eboCaido
+                ? direct ? "Sin comunicación por el EBO · directo en línea" : "Fuera de línea"
+                : k === "gen" ? "En espera" : "En línea";
           lista.push({
             key: `${s.id}:${p.id}`,
             sedeId: s.id,
@@ -374,7 +393,7 @@ function useEquipos(vista: CentroVista | undefined, pilot: PilotDevice[], pilotD
             inventario: code || c?.inventario || null,
             kind: k,
             ok: !offline,
-            estadoTxt: offline ? "Fuera de línea" : k === "gen" ? "En espera" : "En línea",
+            estadoTxt,
             art: direct && direct.updatedAt ? direct : p,
             central: c,
             pilot: p,
@@ -2103,6 +2122,7 @@ function SedeVista({ sede, equipos, alarmas, filtro, setFiltro, onAbrir, onAlert
                 <a href={webGravix} target="_blank" rel="noreferrer" title="Buscar y agregar equipos, ficha y umbrales se hacen en la web local de la sede" className="flex min-h-[34px] items-center rounded-lg bg-sky-600 px-3 text-xs font-bold text-white hover:bg-sky-500">Abrir Gravix de la sede ↗</a>
               ) : nueva && esAdmin && onBuscarEquipos && <button type="button" onClick={onBuscarEquipos} className="min-h-[34px] rounded-lg bg-sky-600 px-3 text-xs font-bold text-white hover:bg-sky-500">Buscar equipos</button>}
               {nueva && <BotonJsonV1 sedeId={sede.id} nombre={sede.nombre} />}
+              {(nueva || webGravix) && esAdmin && <BotonApiSede sedeId={sede.id} nombre={sede.nombre} />}
               {esAdmin && onEditar && <button type="button" onClick={onEditar} className="min-h-[34px] rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800">{nueva ? "Editar sede" : "Cambiar fase"}</button>}
               {esAdmin && nueva && onQuitar && <button type="button" onClick={onQuitar} className="min-h-[34px] rounded-lg border border-rose-900 px-3 text-xs font-semibold text-rose-300 hover:bg-rose-950/40">Quitar sede</button>}
             </div>

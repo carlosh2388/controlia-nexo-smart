@@ -118,3 +118,14 @@ Archivos destacados:
 - `planta-general.jpg`: planta general.
 - Imagenes por area: `cctv.jpg`, `sala-presidencial.jpg`, `oficina-3.jpg`, etc.
 
+
+## Sesión
+
+La sesión queda abierta hasta que el usuario presiona **Salir** (`api/client.ts`):
+
+- El acceso dura 15 min y se renueva solo 2 min antes de vencer, aunque nadie toque la pantalla (modo sala de control / ampliado). También se renueva al volver a la pestaña, al despertar la PC o al volver la red.
+- Cada renovación guarda el acceso **y** la llave de renovación nueva: el servidor invalida la anterior (antes se guardaba solo el acceso y la sesión se cerraba a los ~30 min).
+- Solo se cierra si el servidor rechaza la llave (401/403). Si la API se reinicia o falla la red, reintenta cada 30 s sin sacar al usuario.
+- Las pestañas comparten la sesión (evento `storage`): si otra pestaña renovó, se usa su llave; si una sale, salen todas.
+- El WebSocket lee el token vigente al reconectar y no se corta en cada renovación.
+- La llave de renovación dura 30 días (`JWT_REFRESH_EXPIRES_IN=30d` en el `.env` del central desde el 2026-12-08) y se renueva con cada uso: solo vence si nadie abre la app en 30 días.

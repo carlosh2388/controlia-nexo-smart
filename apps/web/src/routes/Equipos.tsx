@@ -21,6 +21,9 @@ import AgenteGo from "../components/red/AgenteGo";
 import GestionAgente from "../components/red/GestionAgente";
 import { NuevaSede } from "../components/red/RedAdmin";
 import { useGuardarSede, useRed, useSedeDeAgente } from "../api/red";
+import { ApiSedePanel } from "../components/red/ApiSede";
+
+const MODO_SEDE = import.meta.env.VITE_GRAVIX_MODO === "sede";
 
 /**
  * Pestaña "Equipos" (mockups aprobados "Gestión de equipos" y "Plataforma"): Agente Go (esquema en
@@ -29,7 +32,7 @@ import { useGuardarSede, useRed, useSedeDeAgente } from "../api/red";
  * Todo lo que toca un medidor real es solo lectura (función 03).
  */
 
-type Seccion = "agente" | "descubrir" | "topologia" | "config" | "maneja" | "agentes";
+type Seccion = "agente" | "descubrir" | "topologia" | "config" | "maneja" | "agentes" | "api";
 
 const MODELO_TXT: Record<string, string> = { ION7400: "Analizador ION7400", PM2130: "Medidor PM2130", generator: "Controlador de generador", "": "No identificado" };
 const PERFIL_DE: Record<string, string> = { ION7400: "ion7400-directo", PM2130: "pm2130-directo", generator: "generador-directo" };
@@ -51,6 +54,8 @@ export default function Equipos() {
   const [crearSede, setCrearSede] = useState(false);
 
   const tabs: [Seccion, string][] = [["agente", "Agente Go"], ["descubrir", "Descubrir y agregar"], ["topologia", "Topología en vivo"], ["config", "Configuración"], ["maneja", "Equipos que maneja"], ["agentes", "Agentes"]];
+  // Gravix de sede: la API para sistemas de afuera (JSON v1 / v2 como api-SIASA), solo administradores.
+  if (MODO_SEDE && esAdmin) tabs.push(["api", "API de la sede"]);
   /** Agente → sede que ya lo usa (para no repetir un agente en dos sedes). */
   const agentesEnUso: Record<string, string> = { "igss-escuintla": "Escuintla", "igss-escuintla-directo": "Escuintla" };
   for (const s of red.data?.sedes ?? []) if (s.origen === "nodivo") for (const a of s.agentes) agentesEnUso[a] ??= s.nombre;
@@ -63,7 +68,7 @@ export default function Equipos() {
             <button key={k} type="button" role="tab" aria-selected={sec === k} onClick={() => setSec(k)} className={`min-h-[36px] rounded-lg px-3.5 text-[13px] font-bold ${sec === k ? "bg-sky-600 text-white" : "text-slate-300 hover:bg-slate-800"}`}>{t}</button>
           ))}
         </div>
-        {sec !== "agentes" && (
+        {sec !== "agentes" && sec !== "api" && (
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm text-slate-400">
               Agente
@@ -82,7 +87,7 @@ export default function Equipos() {
           </div>
         )}
       </div>
-      {bk && !sede && sec !== "agentes" && red.data && (
+      {bk && !sede && sec !== "agentes" && sec !== "api" && red.data && (
         <SinSede bk={bk} esAdmin={esAdmin} sedes={red.data.sedes.filter((s) => s.origen === "nodivo")} onCrear={() => setCrearSede(true)} />
       )}
       {crearSede && bk && red.data && (
@@ -100,10 +105,11 @@ export default function Equipos() {
       )}
       {agentsQ.isLoading && <p className="py-8 text-center text-sm text-slate-500">Cargando agentes…</p>}
       {sec === "agente" && bk && <AgenteGo agents={agents} bk={bk} onElegir={setBk} onIr={setSec} sedeDe={sedeDe} />}
-      {sec === "descubrir" && bk && <Descubrir bk={bk} remoto={!!agent?.hasConfig} />}
+      {sec === "descubrir" && bk && <Descubrir key={bk} bk={bk} remoto={!!agent?.hasConfig} />}
       {sec === "topologia" && bk && <Topologia bk={bk} remoto={!!agent?.hasConfig} />}
       {sec === "config" && bk && <ConfigEquipos key={bk} bk={bk} sedeNombre={sede?.nombre ?? null} />}
       {sec === "maneja" && bk && <GestionAgente key={bk} bk={bk} esAdmin={esAdmin} />}
+      {sec === "api" && <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#070d1a]"><ApiSedePanel base="/sede/api" /></div>}
       {sec === "agentes" && (
         <div className="flex flex-col gap-8">
           <AgentDevices />
@@ -206,7 +212,8 @@ export function Descubrir({ bk, remoto }: { bk: string; remoto: boolean }) {
     const ficha = fichaDe(clave, d);
     const nuevo: ModbusServerConfig = {
       enabled: true, name: nombre, host, port, unitId: d.unitId, pollIntervalSeconds: 15, timeoutMs: 3000, readDelayMs: 100,
-      devices: [{ name: nombre, profile: perfil, start: 0, attributes: atributosDeFicha(ficha, { model: d.model, identificadoPor: "agente", confianza: d.confidence }) }],
+      // start no se usa en los perfiles "-directo", pero la API exige un registro inicial >= 1.
+      devices: [{ name: nombre, profile: perfil, start: 1, attributes: atributosDeFicha(ficha, { model: d.model, identificadoPor: "agente", confianza: d.confidence }) }],
     };
     const config: AgentProtocols = { ...base.config, modbus: null, modbusServers: [...servidores(base.config), nuevo] };
     guardar.mutate(

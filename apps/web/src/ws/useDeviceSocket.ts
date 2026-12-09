@@ -24,13 +24,15 @@ interface DeviceStateMessage {
  * para el indicador del agente del encabezado.
  */
 export function useDeviceSocket() {
-  const accessToken = useAuthStore((s) => s.accessToken);
+  // Solo importa si hay sesion; el token se lee al conectar (asi la renovacion no corta el WebSocket
+  // y cada reconexion usa el token vigente, no uno vencido).
+  const conSesion = useAuthStore((s) => !!s.accessToken);
   const queryClient = useQueryClient();
   const refreshTimer = useRef<number | null>(null);
   const lastRefreshAt = useRef(0);
 
   useEffect(() => {
-    if (!accessToken) return;
+    if (!conSesion) return;
 
     const setWs = useConexionStore.getState().setWs;
     let socket: WebSocket | null = null;
@@ -60,7 +62,8 @@ export function useDeviceSocket() {
 
     const conectar = () => {
       setWs("conectando");
-      const ws = new WebSocket(`${WS_URL}?token=${encodeURIComponent(accessToken)}`);
+      const token = useAuthStore.getState().accessToken ?? "";
+      const ws = new WebSocket(`${WS_URL}?token=${encodeURIComponent(token)}`);
       socket = ws;
       ws.onopen = () => {
         espera = 5_000;
@@ -96,5 +99,5 @@ export function useDeviceSocket() {
       }
       socket?.close();
     };
-  }, [accessToken, queryClient]);
+  }, [conSesion, queryClient]);
 }

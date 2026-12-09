@@ -139,7 +139,8 @@ services:
       AGENT_API_KEY: ${AGENTE_TEC3_API_KEY:-}
       AGENT_API_URL: http://api:3000/api/v1
       AGENT_SYNC_SECONDS: 15
-      AGENT_REMOTE_CONFIG: "false"
+      # Config remota: los medidores Modbus de TEC 3 se agregan desde la web (Equipos > Descubrir y agregar).
+      AGENT_REMOTE_CONFIG: "true"
       AGENT_EVENTS: "false"
       AGENT_GESTION: "true"
       AGENT_GESTION_MQTT_URL: tcp://mosquitto:1883

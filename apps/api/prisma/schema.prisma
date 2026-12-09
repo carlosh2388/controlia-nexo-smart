@@ -576,3 +576,55 @@ model PlanoSede {
   @@unique([sede, version])
   @@map("planos_sede")
 }
+/// API de la sede para sistemas de afuera (como /api/ebo/modbus-auto de api-SIASA): formato JSON v1 o v2
+/// armado con lo que leen los Agentes Go directos. `sede` = id de red_sedes en el central, "local" en un
+/// Gravix de sede.
+model SedeApiConfig {
+  sede           String   @id
+  version        Int      @default(1)
+  publicada      Boolean  @default(true)
+  /// El consumidor puede pedir ?version=1 o ?version=2.
+  permitirParam  Boolean  @default(true)
+  /// null = como api-SIASA: v1 entrega los equipos fuera de linea, v2 no.
+  incluirOffline Boolean?
+  responder503   Boolean  @default(false)
+  edadMaxS       Int      @default(120)
+  /// Campos de la ficha que se entregan (area, building, floor, ...).
+  campos         String[]
+  /// Grupos de metricas que se entregan (voltaje, corriente, ...).
+  grupos         String[]
+  /// Por equipo (id de devices): { on, idV1, nombreV1, serie, nombreV2, code, vigilante, ficha }.
+  equipos        Json     @default("{}")
+  updatedBy      String?
+  updatedAt      DateTime @updatedAt
+
+  @@map("sede_api_config")
+}
+
+/// Claves (x-api-key) de la API de la sede: solo lectura y solo para su sede. Se guarda el hash.
+model SedeApiClave {
+  id         String    @id @default(uuid())
+  sede       String
+  nombre     String
+  prefijo    String
+  keyHash    String    @unique
+  creadaPor  String
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([sede])
+  @@map("sede_api_claves")
+}
+
+/// Historial de cambios de la API de la sede (quien, cuando y que cambio).
+model SedeApiCambio {
+  id        String   @id @default(uuid())
+  sede      String
+  por       String
+  que       String
+  createdAt DateTime @default(now())
+
+  @@index([sede, createdAt])
+  @@map("sede_api_cambios")
+}

@@ -8,6 +8,7 @@ import { Roles } from "../auth/decorators/roles.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import type { AuthenticatedUser } from "../auth/auth.types";
 import { RedService } from "./red.service";
+import type { GuardarApiDto } from "../sede-api/sede-api.service";
 import { AlarmasDto, GrupoDto, PlanoPuntoDto, PlanoPuntosDto, ProbarGravixDto, SedeDto } from "./dto/red.dto";
 
 const HUMANS = [Role.admin, Role.operator, Role.viewer];
@@ -200,5 +201,40 @@ export class RedController {
   @Get("sedes/:id/telemetria")
   telemetria(@Param("id") id: string) {
     return this.red.telemetria(id);
+  }
+  /* ---------- API de la sede: JSON v1 / v2 para sistemas de afuera (solo administradores) ---------- */
+  @Version("1")
+  @Roles(Role.admin)
+  @Get("sedes/:id/api")
+  apiVista(@Param("id") id: string) {
+    return this.red.apiVista(id);
+  }
+
+  @Version("1")
+  @Roles(Role.admin)
+  @Put("sedes/:id/api")
+  apiGuardar(@Param("id") id: string, @Body() body: GuardarApiDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.red.apiGuardar(id, body, user.username);
+  }
+
+  @Version("1")
+  @Roles(Role.admin)
+  @Post("sedes/:id/api/vista-previa")
+  apiVistaPrevia(@Param("id") id: string, @Query("version") version: string | undefined, @Body() body: { borrador?: GuardarApiDto }) {
+    return this.red.apiVistaPrevia(id, version, body?.borrador);
+  }
+
+  @Version("1")
+  @Roles(Role.admin)
+  @Post("sedes/:id/api/claves")
+  apiCrearClave(@Param("id") id: string, @Body() body: { nombre?: string }, @CurrentUser() user: AuthenticatedUser) {
+    return this.red.apiCrearClave(id, body?.nombre ?? "", user.username);
+  }
+
+  @Version("1")
+  @Roles(Role.admin)
+  @Post("sedes/:id/api/claves/:claveId/revocar")
+  apiRevocarClave(@Param("id") id: string, @Param("claveId") claveId: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.red.apiRevocarClave(id, claveId, user.username);
   }
 }

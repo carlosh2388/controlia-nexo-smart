@@ -3,6 +3,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { GrupoDto, PlanoPuntoDto, PlanoPuntosDto, ProbarGravixDto, SedeDto } from "./dto/red.dto";
 import { armarTelemetria, equiposDeAgentes } from "./telemetria";
 import { GravixService } from "./gravix.service";
+import { SedeApiService, type GuardarApiDto } from "../sede-api/sede-api.service";
 
 const slug = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
@@ -12,6 +13,7 @@ export class RedService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gravix: GravixService,
+    private readonly sedeApi: SedeApiService,
   ) {}
 
   /** Grupos y sedes. De las sedes Gravix: direccion, final de la clave y estado; nunca la clave. */
@@ -193,6 +195,51 @@ export class RedService {
     }
     const equipos = await equiposDeAgentes(this.prisma, sede.agentes);
     return armarTelemetria(equipos, { nombre: sede.nombre, codigo: sede.id });
+  }
+
+  /* ------------------------------------------------ API de la sede (JSON v1 / v2 para sistemas de afuera) */
+
+  /** Sede Gravix: la configuracion vive en la sede (la API la publica ella). Sin Gravix: en este servidor. */
+  private async esGravix(id: string) {
+    const s = await this.prisma.redSede.findUnique({ where: { id } });
+    if (!s) throw new NotFoundException("La sede no existe");
+    return s.origen === "gravix";
+  }
+
+  async apiVista(id: string) {
+    if (await this.esGravix(id)) {
+      const r = await this.gravix.reenviar(id, "/api/v1/sede/api");
+      if (r.status !== 200) throw new BadGatewayException(`La sede ${id} no entregó la configuración de su API (HTTP ${r.status})`);
+      return { ...JSON.parse(r.body.toString("utf8")), publicaGravix: true, urlSede: this.gravix.urlDe(id) };
+    }
+    return { ...(await this.sedeApi.vista(id)), publicaGravix: false, urlSede: null };
+  }
+
+  async apiGuardar(id: string, dto: GuardarApiDto, usuario: string) {
+    if (await this.esGravix(id)) {
+      await this.gravix.escribir(id, "PUT", "/api/v1/sede/api", { ...dto, por: usuario });
+      return this.apiVista(id);
+    }
+    await this.sedeApi.guardar(id, dto, usuario);
+    return this.apiVista(id);
+  }
+
+  async apiVistaPrevia(id: string, version: string | undefined, borrador: GuardarApiDto | undefined) {
+    if (await this.esGravix(id)) {
+      const q = version ? `?version=${encodeURIComponent(version)}` : "";
+      return this.gravix.escribir(id, "POST", `/api/v1/sede/api/vista-previa${q}`, { borrador });
+    }
+    return this.sedeApi.vistaPrevia(id, version, borrador);
+  }
+
+  async apiCrearClave(id: string, nombre: string, usuario: string) {
+    if (await this.esGravix(id)) return this.gravix.escribir(id, "POST", "/api/v1/sede/api/claves", { nombre, por: usuario });
+    return this.sedeApi.crearClave(id, nombre, usuario);
+  }
+
+  async apiRevocarClave(id: string, claveId: string, usuario: string) {
+    if (await this.esGravix(id)) return this.gravix.escribir(id, "POST", `/api/v1/sede/api/claves/${encodeURIComponent(claveId)}/revocar`, { por: usuario });
+    return this.sedeApi.revocarClave(id, claveId, usuario);
   }
 
   private async existeGrupo(id: string) {

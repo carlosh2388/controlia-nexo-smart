@@ -155,6 +155,8 @@ Ruta base `http://<IP de la sede>:3010/api/v1`. Usa la **clave del centro** (`x-
 | `GET /sede/vista` | Resumen por equipo (estado, kW, V prom., A prom.) con la forma de cada sede en `/api/vista` | **Construido** |
 | `GET /sede/telemetria` | Formato v1 de Telemetría 1: `devices[]` con ficha y `metrics` | **Construido** (mismo código que `/red/sedes/:id/telemetria`, ahora en `red/telemetria.ts`) |
 | `GET /pilot/:buildingKey/devices` | Equipos con su pareja directo/EBO | Ya existía, se usa tal cual |
+| `GET/PUT /sede/api` · `POST /sede/api/claves` | Configuración de la API para sistemas de afuera (JSON v1 / v2 como api-SIASA) | **Construido** 2026-12-08, ver [api-sede.md](./api-sede.md) |
+| `GET /api/ebo/modbus-auto` (sin `/v1`) | La respuesta para afuera, con su propia `x-api-key` | **Construido** 2026-12-08 |
 | `GET /pilot/devices/:id/series` · `/gaps` · `/compare` · `/espectro` · `/excel` | Historial, huecos, comparación, armónicos, Excel | Ya existía, se usa tal cual |
 | `GET /sites/:buildingKey/events` | Alarmas de la sede | Ya existía, se usa tal cual |
 
